@@ -21,6 +21,20 @@ func make(_ n: String) -> (Bridge, FakeRadio, () -> [String]) {
 }
 func answer(_ b: Bridge, _ c: String) -> [String] { var a: [String] = []; b.answer(c) { a.append($0); return true }; return a }
 
+// Bluetooth work on the main thread can still receive what the main queue delivers, as a finished pairing is
+do {
+    var answer = "none"
+    Thread.detachNewThread {
+        answer = onMain { () -> String in
+            var got = false; DispatchQueue.main.async { got = true }
+            let end = Date().addingTimeInterval(3)
+            while !got && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
+            return got ? "delivered" : "lost"
+        }
+    }
+    let end = Date().addingTimeInterval(6); while answer == "none" && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.05)) }
+    check("the main queue reaches a pairing in progress: \(answer)", answer == "delivered")
+}
 // Bridge
 do {
     let (b, r, said) = make("bridge")
