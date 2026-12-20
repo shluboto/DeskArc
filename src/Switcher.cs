@@ -1,8 +1,7 @@
-// MagicBridge - moves the Bluetooth keyboard and mouse between this PC and a Mac. EXPERIMENTAL.
+// MagicBridge - moves the Bluetooth keyboard and mouse between this PC and a Mac.
 // The PC opens the connection to the Mac (Link.cs), so no port is opened on the PC.
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Text;
 using Microsoft.Win32;
 using System.Net;
@@ -36,10 +35,6 @@ namespace MagicBridge
         [DllImport("bthprops.cpl")] static extern bool BluetoothUnregisterAuthentication(IntPtr reg);
         [DllImport("bthprops.cpl")] static extern uint BluetoothSendAuthenticationResponseEx(IntPtr radio, byte[] resp);
         [DllImport("bthprops.cpl")] static extern uint BluetoothSetServiceState(IntPtr radio, ref DEVICE_INFO i, ref Guid svc, uint flags);
-
-        public static bool KeyboardCode;                                // pair keyboards with a typed code
-        public static Action<string> ShowCode = delegate { };           // shows the code to type; null hides it
-        public static readonly List<ulong> Keyboards = new List<ulong>(); // known by the name the Mac gives them
 
         public static ulong Parse(string s) { return Convert.ToUInt64(Regex.Replace(s, "[^0-9A-Fa-f]", ""), 16); }
 
@@ -76,13 +71,10 @@ namespace MagicBridge
                     AuthProc cb = delegate(IntPtr param, IntPtr p) { return Answer(addr, p, log); };
                     uint r = BluetoothRegisterForAuthenticationEx(ref i, out reg, cb, IntPtr.Zero);
                     // 4 = general bonding: Windows keeps the key. With 0 (no bonding) a device can't reconnect after its connection drops.
-                    // 5 = the same, and the pairing must be confirmed with a code.
-                    int need = KeyboardCode && Keyboards.Contains(addr) ? 5 : 4;
-                    uint a = BluetoothAuthenticateDeviceEx(IntPtr.Zero, IntPtr.Zero, ref i, IntPtr.Zero, need);
-                    ShowCode(null);
+                    uint a = BluetoothAuthenticateDeviceEx(IntPtr.Zero, IntPtr.Zero, ref i, IntPtr.Zero, 4);
                     if (r == 0) BluetoothUnregisterAuthentication(reg);
                     GC.KeepAlive(cb);
-                    log("pair " + addr.ToString("X12") + ": requested " + need + ", register " + r + ", result " + a);
+                    log("pair " + addr.ToString("X12") + ": register " + r + ", result " + a);
                     if (a == 0) fresh = true;
                 }
                 i = Info(addr);
@@ -107,7 +99,6 @@ namespace MagicBridge
             if ((ulong)Marshal.ReadInt64(p, 8) != addr) return false;
             int method = Marshal.ReadInt32(p, baseSize);
             log("pairing method " + method + ", device can " + Marshal.ReadInt32(p, baseSize + 4) + ", device asks for " + Marshal.ReadInt32(p, baseSize + 8));
-            if (method == 4) ShowCode(Marshal.ReadInt32(p, baseSize + 12).ToString("D6")); // has to be typed on the keyboard
             byte[] r = new byte[48];
             BitConverter.GetBytes(addr).CopyTo(r, 0);
             BitConverter.GetBytes(method).CopyTo(r, 8);
@@ -147,7 +138,7 @@ namespace MagicBridge
         }
 
         // ---- diagnosis report ----
-        public const string Version = "2.1.0";
+        public const string Version = "2.1.1";
 
         static string Tail(string file, int n)
         {
@@ -223,13 +214,6 @@ namespace MagicBridge
             r.Append("--- PC switch.log\n" + Tail("switch.log", 40) + "\n");
             r.Append("--- PC brightness.log\n" + Tail("brightness.log", 8) + "\n");
             return r.ToString();
-        }
-
-        // Puts a copy of the PC report on the Mac, so the Mac's menu can include it.
-        public void PushReport(string text)
-        {
-            string m = mac;
-            if (m != "") Run(m, "pcreport manual\n" + text, 15);
         }
 
         // ---- finding the Mac again when its address changes ----
@@ -328,12 +312,7 @@ namespace MagicBridge
         List<ulong> Devices(string address)
         {
             List<ulong> l = new List<ulong>();
-            foreach (Match m in Regex.Matches(Run(address, "devices", 12), @"\b((?:[0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2})\b([^\r\n]*)"))
-            {
-                ulong a = Bluetooth.Parse(m.Groups[1].Value);
-                l.Add(a);
-                if (Regex.IsMatch(m.Groups[2].Value, "keyboard|tastatur", RegexOptions.IgnoreCase) && !Bluetooth.Keyboards.Contains(a)) Bluetooth.Keyboards.Add(a);
-            }
+            foreach (Match m in Regex.Matches(Run(address, "devices", 12), @"(?m)^([0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2}\b")) l.Add(Bluetooth.Parse(m.Value));
             return l;
         }
 

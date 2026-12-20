@@ -37,8 +37,8 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 - A Magic Device keeps only its newest pairing. Unpair the stale pairing before pairing again.
 - PC: pair with general bonding (`BluetoothAuthenticateDeviceEx` requirement 4). With 0 (no bonding) the device works until its
   connection drops and can then never reconnect. Keyboard and mouse both pair by numeric comparison (method 3).
-- A device plugged in by cable doesn't answer over Bluetooth (pairing result 258); `to-pc` refuses then.
-- PC: never delete a pairing made seconds ago; the scroll repair (pnputil /restart-device) briefly
+- A device plugged in by cable doesn't answer over Bluetooth (pairing result 258); `Bridge.toPC` refuses then.
+- PC: never delete a pairing made seconds ago; the scroll repair (restarting the device) briefly
   disconnects the mouse → do not run it during a switch (Switcher.Busy).
 - Some monitors (seen on a Philips OLED) hide brightness in HDR; DDC "succeeds" but reads back unchanged → verify by read-back.
 - Files downloaded with Safari keep com.apple.quarantine, also inside a DMG built from them → Gatekeeper asks

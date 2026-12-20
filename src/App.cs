@@ -11,7 +11,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.1.1.0")]
 
 namespace MagicBridge
 {
@@ -143,8 +143,6 @@ namespace MagicBridge
             Native.SoftDimActive = delegate { return dimmer.Active; };
             Native.SoftDim = delegate(int d) { ui.Post(delegate { dimmer.Change(d); }, null); };
             switcher.MacMoved = delegate(string l) { ui.Post(delegate { Config.Mac = l; Config.Save(s); }, null); };
-            Bluetooth.KeyboardCode = s.KeyboardCode;
-            Bluetooth.ShowCode = delegate(string code) { ui.Post(delegate { ShowCode(code); }, null); };
             switcher.SetMac(Config.Mac, Config.MacKey);
             hot.Pressed = switcher.ToMac;
             bool hotOk = Native.RegisterHotKey(hot.Handle, 2, 0x4000, 0x7F); // F16, no repeat
@@ -355,35 +353,18 @@ namespace MagicBridge
             m.Add(Item("Scroll: hold right mouse button and move", s.RightDragScroll, delegate { s.RightDragScroll = !s.RightDragScroll; Changed(); }));
             m.Add(Item("Reverse scroll direction", s.ReverseScroll, delegate { s.ReverseScroll = !s.ReverseScroll; Changed(); }));
             m.Add(new ToolStripSeparator());
-            ToolStripMenuItem b = new ToolStripMenuItem("Switch PC / Mac (experimental)");
+            ToolStripMenuItem b = new ToolStripMenuItem("Switch PC / Mac");
             b.DropDownItems.Add(Item("Move to Mac   (F16)", false, delegate { switcher.ToMac(); }));
             b.DropDownItems.Add(Item("Bring to PC", false, delegate { switcher.ToPc(); }));
             b.DropDownItems.Add(Item("Test connection", false, delegate { switcher.Test(); }));
             b.DropDownItems.Add(Item("Connect to Mac...", false, AskMac));
-            b.DropDownItems.Add(Item("Pair the keyboard with a code", s.KeyboardCode, delegate { s.KeyboardCode = !s.KeyboardCode; Bluetooth.KeyboardCode = s.KeyboardCode; Changed(); }));
             m.Add(b);
             m.Add(new ToolStripSeparator());
-            m.Add(Item("Diagnosis report (copy for Claude)", false, ShowReport));
+            m.Add(Item("Copy diagnosis report", false, ShowReport));
             m.Add(Item("Key and mouse test...", false, ShowDiag));
             m.Add(Item("Help", false, delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } }));
             m.Add(Item("Start with Windows", AutoStart(), delegate { SetAutoStart(!AutoStart()); }));
             m.Add(Item("Quit", false, Quit));
-        }
-
-        Form codeWindow;
-        void ShowCode(string code)
-        {
-            if (codeWindow != null) { codeWindow.Dispose(); codeWindow = null; }
-            if (code == null) return;
-            Form f = codeWindow = new Form();
-            f.Text = "MagicBridge"; f.ClientSize = new Size(460, 170); f.StartPosition = FormStartPosition.CenterScreen;
-            f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false; f.TopMost = true;
-            Label l = new Label(); l.Text = "Type this code on the Apple keyboard, then press Enter:"; l.SetBounds(12, 16, 436, 28);
-            l.Font = new Font("Segoe UI", 11); l.TextAlign = ContentAlignment.MiddleCenter;
-            Label c = new Label(); c.Text = code; c.SetBounds(12, 56, 436, 90);
-            c.Font = new Font("Segoe UI", 44, FontStyle.Bold); c.TextAlign = ContentAlignment.MiddleCenter;
-            f.Controls.Add(l); f.Controls.Add(c);
-            f.Show();
         }
 
         Form connect;
@@ -405,14 +386,13 @@ namespace MagicBridge
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string text = switcher.Report(true);
-                switcher.PushReport(text);
                 ui.Post(delegate
                 {
                     Form f = new Form(); f.Text = "MagicBridge diagnosis report"; f.ClientSize = new Size(820, 560); f.StartPosition = FormStartPosition.CenterScreen;
                     TextBox b = new TextBox(); b.Multiline = true; b.ReadOnly = true; b.ScrollBars = ScrollBars.Both; b.WordWrap = false;
                     b.Dock = DockStyle.Fill; b.Font = new Font("Consolas", 9); b.BackColor = Color.White; b.Text = text.Replace("\n", "\r\n");
                     Label l = new Label(); l.Dock = DockStyle.Top; l.Height = 40; l.Padding = new Padding(8);
-                    l.Text = "Copied. Paste it into the chat (ctrl+V or cmd+V). It is also on the Mac: menu bar MB > Copy diagnosis report.";
+                    l.Text = "The report of both computers is copied. Paste it with Ctrl+V.";
                     Button c = new Button(); c.Text = "Copy again"; c.Dock = DockStyle.Bottom; c.Height = 34;
                     c.Click += delegate { Clipboard.SetText(b.Text); };
                     f.Controls.Add(b); f.Controls.Add(l); f.Controls.Add(c);

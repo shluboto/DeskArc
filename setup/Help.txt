@@ -50,7 +50,7 @@ MagicBridge - Apple keyboard and mouse on Windows 11
 
 4. DIAGNOSIS
    Mac: MB menu > "Copy Diagnosis Report" (both computers).
-   PC:  MB icon > "Diagnosis report (copy for Claude)".
+   PC:  MB icon > "Copy diagnosis report" (both computers).
 
 KNOWN LIMITS
    - If a second keyboard is connected, the remapping applies to that one too.

@@ -15,11 +15,11 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.1.1.0")]
 
 static class Setup
 {
-    const string Version = "2.1.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
+    const string Version = "2.1.1", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run", Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Dest = Path.Combine(Local, "Programs\\" + App), Self = Application.ExecutablePath;
