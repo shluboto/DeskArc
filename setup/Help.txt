@@ -55,4 +55,4 @@ MagicBridge - Apple keyboard and mouse on Windows 11
 KNOWN LIMITS
    - If a second keyboard is connected, the remapping applies to that one too.
    - It has no effect in programs that run as administrator.
-   - Windows usually hides the real Fn key; the diagnostics will show if yours is visible.
+   - Windows usually hides the real Fn key, so the right Cmd key stands in for it.

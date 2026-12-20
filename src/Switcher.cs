@@ -138,7 +138,7 @@ namespace MagicBridge
         }
 
         // ---- diagnosis report ----
-        public const string Version = "2.1.1";
+        public const string Version = "2.1.2";
 
         static string Tail(string file, int n)
         {

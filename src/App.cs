@@ -11,7 +11,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.1.1.0")]
+[assembly: AssemblyVersion("2.1.2.0")]
 
 namespace MagicBridge
 {
@@ -123,7 +123,7 @@ namespace MagicBridge
         readonly MouseLogic mouse;
         readonly Switcher switcher;
         readonly Dimmer dimmer = new Dimmer();
-        IntPtr hook, mouseHook; bool present, mousePresent, active; Form diag;
+        IntPtr hook, mouseHook; bool present, mousePresent, active;
 
         public TrayApp()
         {
@@ -283,7 +283,7 @@ namespace MagicBridge
         // The mouse hook only exists while it is needed.
         void UpdateMouseHook(bool fresh)
         {
-            bool want = s.Enabled && diag == null && (mousePresent || !s.OnlyWithAppleKeyboard);
+            bool want = s.Enabled && (mousePresent || !s.OnlyWithAppleKeyboard);
             if (mouseHook != IntPtr.Zero && (!want || fresh)) { Native.UnhookWindowsHookEx(mouseHook); mouseHook = IntPtr.Zero; mouse.Reset(); }
             if (want && mouseHook == IntPtr.Zero) mouseHook = Native.SetWindowsHookEx(14, mouseProc, Native.GetModuleHandle(null), 0);
         }
@@ -292,14 +292,14 @@ namespace MagicBridge
 
         void Refresh()
         {
-            bool now = s.Enabled && diag == null && (present || !s.OnlyWithAppleKeyboard);
+            bool now = s.Enabled && (present || !s.OnlyWithAppleKeyboard);
             if (now != active || tray.Icon == null)
             {
                 if (active) ReleaseAll();
                 active = now; tray.Icon = MakeIcon(active);
             }
             UpdateMouseHook(false);
-            tray.Text = "MagicBridge: " + (active ? "on" : !s.Enabled ? "off" : diag != null ? "paused (diagnostics)" : "waiting for Apple keyboard");
+            tray.Text = "MagicBridge: " + (active ? "on" : !s.Enabled ? "off" : "waiting for Apple keyboard");
         }
 
         static Icon MakeIcon(bool on)
@@ -361,7 +361,6 @@ namespace MagicBridge
             m.Add(b);
             m.Add(new ToolStripSeparator());
             m.Add(Item("Copy diagnosis report", false, ShowReport));
-            m.Add(Item("Key and mouse test...", false, ShowDiag));
             m.Add(Item("Help", false, delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } }));
             m.Add(Item("Start with Windows", AutoStart(), delegate { SetAutoStart(!AutoStart()); }));
             m.Add(Item("Quit", false, Quit));
@@ -400,14 +399,6 @@ namespace MagicBridge
                     f.Show(); f.Activate();
                 }, null);
             });
-        }
-
-        void ShowDiag()
-        {
-            if (diag != null) { diag.Activate(); return; }
-            diag = new Diagnostics(); Refresh();
-            diag.FormClosed += delegate { diag = null; Refresh(); };
-            diag.Show();
         }
 
         static string AutoPath { get { return "\"" + Application.ExecutablePath + "\""; } }
