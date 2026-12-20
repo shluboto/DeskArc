@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.5.1.0")]
 
 namespace MagicBridge
 {
@@ -86,8 +86,7 @@ namespace MagicBridge
             mouse = new MouseLogic(s); mouseProc = OnMouse;
             Look();
             tray.ContextMenuStrip = new ContextMenuStrip();
-            tray.ContextMenuStrip.Opening += delegate { BuildMenu(); };
-            BuildMenu();
+            tray.ContextMenuStrip.Opening += delegate { BuildMenu(); }; // built when opened: the switcher below must exist first
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
             switcher = new Switcher(radio,
                 delegate(string t, bool bad) { ui.Post(delegate { tray.ShowBalloonTip(4000, "MagicBridge", t, bad ? ToolTipIcon.Warning : ToolTipIcon.Info); }, null); },
@@ -296,7 +295,7 @@ namespace MagicBridge
         string State()
         {
             return "MagicBridge: " + (!s.Enabled ? "off (click the icon)" : active ? "on" : "waiting for an Apple keyboard") +
-                (Config.MacKey.Length == 0 ? ", no Mac connected" : switcher.Listening ? ", Mac connected" : ", Mac not reachable");
+                (Config.MacKey.Length == 0 ? ", no Mac connected" : switcher != null && switcher.Listening ? ", Mac connected" : ", Mac not reachable");
         }
 
         // Returns why the key can't be used, or null. The old key stays when the new one fails.
@@ -419,6 +418,14 @@ namespace MagicBridge
 
     static class Program
     {
+        static void Crashed(Exception e, bool ending)
+        {
+            string text = DateTime.Now.ToString("s") + " " + e + Environment.NewLine;
+            try { Directory.CreateDirectory(Config.Dir); File.AppendAllText(Path.Combine(Config.Dir, "crash.log"), text); } catch (Exception) { }
+            MessageBox.Show("MagicBridge ran into an error" + (ending ? " and has to stop" : "") + ":\n\n" + (e == null ? "unknown" : e.Message) +
+                "\n\nThe details are in " + Path.Combine(Config.Dir, "crash.log") + ".", "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
         public const string ShowSettingsEvent = "MagicBridge.ShowSettings";
         [STAThread]
         static void Main()
@@ -431,7 +438,12 @@ namespace MagicBridge
                 Application.EnableVisualStyles();
                 try { Config.TakeOver(Path.Combine(Path.GetDirectoryName(Config.Dir), "KeyBridge"), Config.Dir); }
                 catch (Exception e) { MessageBox.Show("The settings of KeyBridge couldn't be taken over. Restart the PC, then start MagicBridge again.\n\n" + e.Message, "MagicBridge"); return; }
-                Application.Run(new TrayApp());
+                // a start that fails says so, instead of ending without a trace
+                Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Crashed(e.Exception, false); };
+                AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e) { Crashed(e.ExceptionObject as Exception, true); };
+                TrayApp app;
+                try { app = new TrayApp(); } catch (Exception e) { Crashed(e, true); return; }
+                Application.Run(app);
             }
         }
     }

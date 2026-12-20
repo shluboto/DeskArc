@@ -59,6 +59,15 @@ Check 'scroll filter' ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirel
 As-System "delete `"HKLM\$mouse`" /v LowerFilters /f"
 Start-ScheduledTask 'MagicBridge mouse repair'; Check 'repaired' (Wait-For { (Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse' })
 
+# a PC that is connected to a Mac starts as well (2.4.0 and 2.5.0 didn't)
+Get-Process MagicBridge -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+Add-Type -AssemblyName System.Security
+$secret = [Security.Cryptography.ProtectedData]::Protect([byte[]](1..32), $null, 'CurrentUser')
+Add-Content "$env:APPDATA\MagicBridge\settings.ini" "Mac=192.0.2.7`r`nMacKey=$([Convert]::ToBase64String($secret))"
+Start-Process $app; Start-Sleep 5; Picture '6-with-mac'
+Check 'starts with a Mac set up' (Get-Process MagicBridge -ErrorAction SilentlyContinue)
+Check 'no crash' (-not (Test-Path "$env:APPDATA\MagicBridge\crash.log"))
+
 # update, as the app does it; "Start with Windows" was switched off before
 Remove-ItemProperty $run MagicBridge; $old = (Get-Process MagicBridge).Id
 $code = Run-Setup '/quiet'; Check "quiet update, code $code" ($code -eq 0)
