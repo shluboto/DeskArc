@@ -10,11 +10,16 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
   tools at run time, not even hidden: use the system's own interfaces. Scripts are only for building and testing.
 - The app was called KeyBridge before. The old name stays only where an old setup is replaced: `mac/KeyBridge.swift`,
   `setup/Setup.cs`, `setup/ScrollDriver.cs`, `Config.TakeOver` in `src/App.cs`.
-- The version is in `src/App.cs`, `src/Switcher.cs`, `setup/Setup.cs` (twice), `mac/Bridge.swift` and `mac/Info.plist`.
+- The version is in `src/App.cs`, `src/Switcher.cs`, `setup/Setup.cs` (twice), `mac/Bridge.swift` and `mac/Info.plist`;
+  `release.sh` checks that they agree. A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag
+  when the owner says so.
+- Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. `tests/run.sh` lists the measured
+  files and fails below its limit. Don't move logic out of them to raise the number.
+- Raise `Level` in `setup/ScrollDriver.cs` when the driver setup or the repair changes. Otherwise updates keep the old copy.
 
 ## Layout
 - `src/`: Windows tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `MouseLogic.cs` and `RepairWatch.cs` make no
-  Windows calls. `Native.cs` sets HDR brightness with an undocumented DisplayConfigSetDeviceInfo type.
+  Windows calls, and neither do `Pairing.cs` and `Switcher.cs`. `Native.cs` sets HDR brightness with an undocumented DisplayConfigSetDeviceInfo type.
 - `setup/`: the installer. It starts itself again with admin rights for the scroll driver, and the scheduled task runs its copy
   in Program Files as SYSTEM.
 - `mac/`: the menu bar app (Swift). `Bridge.swift` has the switching logic and knows Bluetooth only through `Radio`.

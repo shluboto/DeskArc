@@ -9,7 +9,7 @@ namespace MagicBridge
 {
     public sealed class Link : IDisposable
     {
-        public const int Port = 48216;
+        public static int Port = 48216, ConnectMs = 5000;
         const int MaxFrame = 1 << 20;
         readonly TcpClient tcp; readonly Stream net;
         byte[] encOut, macOut, encIn, macIn; ulong sent, received;
@@ -99,7 +99,7 @@ namespace MagicBridge
         public static Link Open(string host, byte[] key, string cmd, int readMs) { return Open(host, key, cmd, readMs, Port); }
         public static Link Open(string host, byte[] key, string cmd, int readMs, int port)
         {
-            Link l = new Link(host, 5000, 10000, port);
+            Link l = new Link(host, ConnectMs, 10000, port);
             try
             {
                 byte[] nc = Random(32); l.Write(Utf("MB1 open\n" + Id(key) + "\n" + B64(nc)));

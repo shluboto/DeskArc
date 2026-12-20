@@ -1,0 +1,63 @@
+# Installs, updates and removes MagicBridge on a real Windows (GitHub's, with admin rights and no Bluetooth) and takes pictures.
+$ErrorActionPreference = 'Stop'
+$setup = (Resolve-Path dist/MagicBridge-Setup.exe).Path
+$app = "$env:LOCALAPPDATA\Programs\MagicBridge\MagicBridge.exe"
+$driver = 'HKLM:\SYSTEM\CurrentControlSet\Services\applewirelessmouse'
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$apps = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MagicBridge'
+$script:bad = 0
+New-Item -ItemType Directory -Force screenshots | Out-Null
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+function Check($what, $ok) { if ($ok) { "ok    $what" } else { "FAIL  $what"; $script:bad++ } }
+function Wait-For($f) { for ($i = 0; $i -lt 120; $i++) { if (& $f) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+function Picture($name) {
+    $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+    $g = [System.Drawing.Graphics]::FromImage($p); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save("$PWD\screenshots\$name.png"); $g.Dispose(); $p.Dispose()
+}
+function Press($p) { [void](New-Object -ComObject WScript.Shell).AppActivate($p.Id); Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') }
+function Value($key, $name) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).$name }
+
+# an old KeyBridge
+New-Item -ItemType Directory -Force "$env:APPDATA\KeyBridge", "$env:LOCALAPPDATA\KeyBridge" | Out-Null
+Set-Content "$env:APPDATA\KeyBridge\settings.ini" "SwapCaretAngle=True`r`nMac=anna@192.0.2.7"
+Set-ItemProperty $run KeyBridge 'old'
+
+# a Magic Mouse, as Windows remembers one; only SYSTEM may write there
+$mouse = 'SYSTEM\CurrentControlSet\Enum\BTHENUM\{00001124-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&0269\b&1&0&020000000001_C00000000'
+function As-System($arguments) {
+    Register-ScheduledTask 'mb test' -Force -User SYSTEM -RunLevel Highest -Action (New-ScheduledTaskAction -Execute reg.exe -Argument $arguments) | Out-Null
+    Start-ScheduledTask 'mb test'; Start-Sleep 3; Unregister-ScheduledTask 'mb test' -Confirm:$false
+}
+As-System "add `"HKLM\$mouse`" /v Service /t REG_SZ /d HidBth /f"
+Check 'pretend mouse' (Test-Path "HKLM:\$mouse")
+
+# install with the window
+$p = Start-Process $setup -PassThru; Start-Sleep 4; Picture '1-install'
+Press $p; Check 'copied' (Wait-For { Test-Path $app }); Check 'driver set up' (Wait-For { Test-Path $driver })
+Start-Sleep 8; Picture '2-last-page'
+Check 'the app waits for Finish' (-not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
+Press $p; Check 'the app runs after Finish' (Wait-For { Get-Process MagicBridge -ErrorAction SilentlyContinue }); Start-Sleep 6; Picture '3-connect'
+Check 'starts with Windows' ((Value $run MagicBridge) -eq "`"$app`""); Check 'KeyBridge no longer starts' ($null -eq (Value $run KeyBridge))
+Check 'in the list of apps' ((Value $apps DisplayName) -eq 'MagicBridge'); Check 'in the Start menu' (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MagicBridge.lnk")
+Check 'KeyBridge is gone' (-not (Test-Path "$env:APPDATA\KeyBridge") -and -not (Test-Path "$env:LOCALAPPDATA\KeyBridge"))
+Check 'its settings are kept' ((Get-Content "$env:APPDATA\MagicBridge\settings.ini") -contains 'SwapCaretAngle=True')
+Check 'driver file' (Test-Path "$env:SystemRoot\System32\drivers\applewirelessmouse.sys")
+$task = Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue
+Check 'repair task runs as SYSTEM' ($task -and $task.Principal.UserId -in 'SYSTEM', 'S-1-5-18')
+Check 'scroll filter' ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse')
+
+# the repair, after Windows forgot the filter; the running app may be faster than this test
+As-System "delete `"HKLM\$mouse`" /v LowerFilters /f"
+Start-ScheduledTask 'MagicBridge mouse repair'; Check 'repaired' (Wait-For { (Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse' })
+
+# update, as the app does it; "Start with Windows" was switched off before
+Remove-ItemProperty $run MagicBridge; $old = (Get-Process MagicBridge).Id
+$p = Start-Process $setup '/quiet' -PassThru -Wait; Check "quiet update, code $($p.ExitCode)" ($p.ExitCode -eq 0)
+Check 'new app runs' (Wait-For { $n = Get-Process MagicBridge -ErrorAction SilentlyContinue; $n -and $n.Id -ne $old }); Check 'still off' ($null -eq (Value $run MagicBridge))
+
+# remove
+$p = Start-Process $setup '/uninstall /quiet' -PassThru -Wait; Check "removed, code $($p.ExitCode)" ($p.ExitCode -eq 0)
+Check 'nothing is left' (-not (Test-Path $app) -and -not (Test-Path $driver) -and -not (Test-Path $apps) -and -not (Test-Path "$env:ProgramFiles\MagicBridge") -and -not (Test-Path "$env:APPDATA\MagicBridge") -and -not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
+Check 'no repair task' (-not (Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue)); Check 'no filter' (-not ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse'))
+Get-Content "$env:ProgramData\MagicBridge\driver.log" -ErrorAction SilentlyContinue
+if ($script:bad) { throw "$script:bad checks failed" }

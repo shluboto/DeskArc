@@ -31,6 +31,11 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
 - **Private API:** the Mac part unpairs devices with a private macOS call, which a macOS update could break.
 - **Not signed:** Windows and macOS each warn you when you first open the installers.
 
+## Download
+
+[The newest release](https://github.com/shluboto/MagicBridge/releases/latest) has `MagicBridge-Setup.exe` for the PC and
+`MagicBridge.dmg` for the Mac. After that, **Check for Updates** in the MB menu on each computer is enough.
+
 ## Build
 
 Both installers are built on a Mac and end up in `dist/`:
@@ -41,7 +46,8 @@ setup/build.sh        # dist/MagicBridge-Setup.exe
 mac/build.sh          # dist/MagicBridge.dmg
 ```
 
-`tests/run.sh` tests the connection and switching code of both apps against each other, without real devices.
+`tests/run.sh` tests the logic of both apps, also against each other, and shows how many lines the tests reach. It needs no real
+devices. GitHub runs it for every change, then installs, updates and removes the app on a real Windows.
 
 ## Install
 

@@ -21,6 +21,10 @@ static class ScrollDriver
     public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MagicBridge");
     public static readonly string LogFile = Path.Combine(Data, "driver.log");
 
+    // Raise this when the driver setup or the repair changes: only then does an update need admin rights.
+    const int Level = 1;
+    const string LevelKey = "SOFTWARE\\MagicBridge";
+
     static void Log(string s)
     {
         try { Directory.CreateDirectory(Data); File.AppendAllText(LogFile, DateTime.Now.ToString("s") + " " + s + Environment.NewLine); } catch (Exception) { }
@@ -33,13 +37,13 @@ static class ScrollDriver
     static bool FileOk() { try { return File.Exists(Target) && Hash(Target) == Sha256; } catch (Exception) { return false; } }
 
     // True when the driver and the repair task of this version are in place.
-    public static bool Current(string setupExe)
+    public static bool Current()
     {
         try
         {
             using (RegistryKey k = Registry.LocalMachine.OpenSubKey(ServiceKey)) if (k == null) return false;
-            string copy = Path.Combine(Programs, "MagicBridge-Setup.exe");
-            return FileOk() && File.Exists(copy) && Hash(copy) == Hash(setupExe) && ScrollTask.Exists();
+            using (RegistryKey k = Registry.LocalMachine.OpenSubKey(LevelKey)) if (k == null || !Level.Equals(k.GetValue("DriverLevel"))) return false;
+            return FileOk() && File.Exists(Path.Combine(Programs, "MagicBridge-Setup.exe")) && ScrollTask.Exists();
         }
         catch (Exception) { return false; }
     }
@@ -75,6 +79,7 @@ static class ScrollDriver
         string copy = Path.Combine(Programs, "MagicBridge-Setup.exe"); // the task runs as SYSTEM, so its program is in an admin-only folder
         File.Copy(setupExe, copy, true);
         ScrollTask.Create(copy, "/repair");
+        using (RegistryKey k = Registry.LocalMachine.CreateSubKey(LevelKey)) k.SetValue("DriverLevel", Level, RegistryValueKind.DWord);
         RemoveOld();
         Log(first ? "done, restart needed" : "done");
         return first;
@@ -97,7 +102,7 @@ static class ScrollDriver
                     using (RegistryKey d = bt.OpenSubKey(dev))
                         foreach (string inst in d.GetSubKeyNames())
                             try { RemoveFilter("BTHENUM\\" + dev + "\\" + inst); } catch (Exception e) { Log("remove: " + e.Message); }
-        Registry.LocalMachine.DeleteSubKeyTree(ServiceKey, false);
+        Registry.LocalMachine.DeleteSubKeyTree(ServiceKey, false); Registry.LocalMachine.DeleteSubKeyTree(LevelKey, false);
         try { File.Delete(Target); } catch (Exception) { Log("the driver file is in use; it does nothing any more"); }
         RemoveOld();
         foreach (string d in new string[] { Programs, Data }) DeleteFolder(d);

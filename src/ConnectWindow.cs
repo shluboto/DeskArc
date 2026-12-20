@@ -38,7 +38,7 @@ namespace MagicBridge
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<string> found = new List<string>(), names = new List<string>();
-                foreach (string h in Switcher.Scan()) { string n = Link.Hello(h); if (n != null) { found.Add(h); names.Add(n); } }
+                foreach (string h in NetworkScan.Run()) { string n = Link.Hello(h); if (n != null) { found.Add(h); names.Add(n); } }
                 Back(delegate
                 {
                     hosts.AddRange(found); foreach (string n in names) list.Items.Add(n);

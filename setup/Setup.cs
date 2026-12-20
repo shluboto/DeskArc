@@ -2,6 +2,7 @@
 //   (no argument)   the install window            /uninstall   started from Windows Settings > Apps
 //   /driver, /driver-remove   the part that needs admin rights, started by this program itself
 //   /repair         started by the scheduled task
+//   /quiet          installs, or with /uninstall removes, without a window (updates and tests)
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,18 +16,18 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.1.2.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 
 static class Setup
 {
-    const string Version = "2.1.2", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
+    const string Version = "2.2.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run", Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Dest = Path.Combine(Local, "Programs\\" + App), Self = Application.ExecutablePath;
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), App + ".lnk");
     static readonly string Exe = Path.Combine(Dest, App + ".exe");
     const int RestartNeeded = 10, Failed = 1;
-    static bool installed, startWithWindows = true;
+    static bool installed, removed, startWithWindows = true; static int driverCode;
 
     [STAThread]
     static int Main(string[] args)
@@ -40,6 +41,7 @@ static class Setup
         }
         catch (Exception e) { MessageBox.Show("The scroll driver: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed; }
         Application.EnableVisualStyles();
+        if (Array.IndexOf(args, "/quiet") >= 0) return Quiet(a == "/uninstall");
         if (a == "/uninstall" && Self.StartsWith(Dest, StringComparison.OrdinalIgnoreCase))
         {
             string copy = Path.Combine(Path.GetTempPath(), "MagicBridge-Uninstall.exe"); // a running program can't delete its own folder
@@ -51,6 +53,17 @@ static class Setup
             Show("Install", "Use your Apple keyboard and Magic Mouse on Windows, and move them between this PC and your Mac with F16.\n\n" +
                 "Windows asks once for permission, to set up scrolling for the Magic Mouse. An earlier version is replaced and your settings stay.", Install);
         return 0;
+    }
+
+    static int Quiet(bool remove)
+    {
+        try
+        {
+            if (remove) { Uninstall(delegate { }); return removed ? 0 : Failed; }
+            Install(delegate { }); StartWithWindows(startWithWindows); Process.Start(Exe);
+            return driverCode;
+        }
+        catch (Exception e) { MessageBox.Show("MagicBridge was not installed: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed; }
     }
 
     static void Show(string verb, string text, Func<Action<string>, string> work)
@@ -112,8 +125,8 @@ static class Setup
         try { MakeShortcut(exe); } catch (Exception) { }
 
         int code = 0;
-        if (!ScrollDriver.Current(setup)) { say("Setting up scrolling: please allow it in the Windows prompt..."); code = Elevated(setup, "/driver"); }
-        installed = true;
+        if (!ScrollDriver.Current()) { say("Setting up scrolling: please allow it in the Windows prompt..."); code = Elevated(setup, "/driver"); }
+        installed = true; driverCode = code;
         return NextSteps(code);
     }
 
@@ -157,6 +170,7 @@ static class Setup
         try { File.Delete(Shortcut); } catch (Exception) { }
         DeleteFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), App));
         DeleteFolder(Dest);
+        removed = true;
         return "MagicBridge was removed. Restart the PC to finish.";
     }
 

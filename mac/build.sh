@@ -17,6 +17,7 @@ cat mac/Info.plist > "$app/Info.plist"
 cat assets/MagicBridge.icns > "$app/Resources/MagicBridge.icns"
 # The fixed requirement lets macOS recognise the next build as the same app, so the Bluetooth permission stays.
 codesign --force -s - --identifier com.magicbridge.app -r='designated => identifier "com.magicbridge.app"' "$tmp/dmg/MagicBridge.app"
+[ -z "$AAR" ] || aa archive -d "$tmp/dmg" -o "$AAR" # for the app's own updates
 ln -s /Applications "$tmp/dmg/Applications"
 hdiutil create -volname MagicBridge -srcfolder "$tmp/dmg" -fs HFS+ -format UDZO -ov "$out" >/dev/null 2>&1
 echo "built $out"

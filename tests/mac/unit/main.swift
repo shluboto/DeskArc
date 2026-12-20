@@ -1,0 +1,95 @@
+// The Mac code that needs no second computer.   unit <folder>
+import CryptoKit
+import Foundation
+
+var good = 0, bad = 0
+func check(_ what: String, _ ok: Bool) { if ok { good += 1 } else { bad += 1; print("FAIL  \(what)") } }
+func fails(_ part: String, _ f: () throws -> Void) -> Bool { do { try f(); return false } catch { return part.isEmpty || error.localizedDescription.contains(part) } }
+
+final class FakeRadio: Radio {
+    var ready = true, here = [("4C-57-00-00-00-01", "Magic Mouse"), ("d1-91-00-00-00-09", "Pebble")], stuck = false, onPair: () -> Void = {}
+    func paired() -> [(address: String, name: String)] { here.map { ($0.0, $0.1) } }
+    func connected(_ a: String) -> Bool { here.contains { $0.0 == a } }
+    func unpair(_ a: String) { here.removeAll { $0.0 == a } }
+    func pair(_ a: String) -> Int32 { onPair(); if stuck { return 4 }; here.append((a, "x")); return 0 }
+    func connect(_ a: String) -> Int32 { 0 }
+}
+let root = URL(fileURLWithPath: CommandLine.arguments[1]), fm = FileManager.default
+func folder(_ n: String) -> URL { let u = root.appendingPathComponent(n); try? fm.createDirectory(at: u, withIntermediateDirectories: true); return u }
+func make(_ n: String) -> (Bridge, FakeRadio, () -> [String]) {
+    let r = FakeRadio(); var said: [String] = []; let b = Bridge(dir: folder(n), radio: r, cabled: { [] }, tell: { said.append($0) }); b.grabWait = 1.5; return (b, r, { said })
+}
+func answer(_ b: Bridge, _ c: String) -> [String] { var a: [String] = []; b.answer(c) { a.append($0); return true }; return a }
+
+// Bridge
+do {
+    let (b, r, said) = make("bridge")
+    check("no devices yet", b.status == "No devices chosen yet"); b.toPC(); check("says so", said().last == "Not ready: No devices chosen yet.")
+    b.devices = ["4C-57-00-00-00-01 Magic Mouse", "rubbish"]; check("devices are kept, rubbish is not", b.devices == ["4C-57-00-00-00-01 Magic Mouse"] && b.status == "READY")
+    b.toPC(); check("no PC", said().last == "The PC isn't reachable. Nothing was changed." && r.here.count == 2)
+    r.ready = false; check("no Bluetooth", answer(b, "status") == ["Bluetooth is off, or MagicBridge is not allowed to use it"]); r.ready = true
+    check("unknown command", answer(b, "rm -rf /") == [] && answer(b, "") == []); check("no PC in the report", b.report().contains("PC: no answer"))
+    r.here = []; r.stuck = true; check("grab fails", answer(b, "grab") == ["FAILED 4C-57-00-00-00-01"])
+    r.onPair = { r.onPair = {}; b.release([]) }; check("a release ends a running grab", answer(b, "grab") == ["FAILED"])
+    var n = 0; b.answer("listen") { _ in n += 1; return n < 3 }; check("listening ends with the connection", n == 3 && b.pcOnline)
+}
+// Model
+do {
+    let (b, r, _) = make("model"); var login = false, denied = false
+    let s = LinkServer(dir: b.dir, name: "x", allow: { _, _ in false }, handle: { _, _ in })
+    let m = Model(b, s, Model.System(bluetoothDenied: { denied }, startsAtLogin: { login }, setStartAtLogin: { if denied { throw Problem("no") }; login = $0 }))
+    m.open(); RunLoop.current.run(until: Date().addingTimeInterval(1.7)); m.close()
+    check("Apple devices are suggested", b.devices == ["4c-57-00-00-00-01 Magic Mouse"] && m.devices.map(\.chosen) == [true, false] && m.pc == "Not set up yet" && m.bluetooth)
+    m.choose(m.devices[1], true); check("choose", b.devices.count == 2); m.choose(m.devices[0], false); check("unchoose", b.devices == ["d1-91-00-00-00-09 Pebble"])
+    r.here = []; m.refresh(); check("not here now", m.devices.count == 1 && !m.devices[0].here); r.ready = false; m.refresh(); check("without Bluetooth", !m.bluetooth)
+    m.login(true); check("start with Mac", m.atLogin); denied = true; m.login(false); check("macOS refuses", m.atLogin && m.denied)
+    try! Data(count: 32).write(to: s.keyFile); m.refresh(); check("known PC is off", m.pc.hasPrefix("Not reachable")); var n = 0; b.answer("listen") { _ in n += 1; return n < 2 }; m.refresh(); check("PC connected", m.pc == "Connected")
+}
+// KeyBridge
+do {
+    let home = folder("home"), (b, _, _) = make("after"); let k = KeyBridge(home: home); check("no KeyBridge", !k.installed)
+    for d in [".keybridge", ".ssh", "Applications/KeyBridge Helper.app", "Library/LaunchAgents"] { try! fm.createDirectory(at: home.appendingPathComponent(d), withIntermediateDirectories: true) }
+    let keys = home.appendingPathComponent(".ssh/authorized_keys"); try! "ssh-rsa A other\nrestrict,command=\"$HOME/.keybridge/kb.sh ssh\" ssh-ed25519 B\nssh-rsa C last\n".write(to: keys, atomically: true, encoding: .utf8)
+    try! "4c-57-00-00-00-01 Mouse\n".write(to: home.appendingPathComponent(".keybridge/devices"), atomically: true, encoding: .utf8); var quit = false
+    check("KeyBridge is there", k.installed); k.replace(b) { quit = true }
+    check("replaced", quit && !k.installed && b.devices == ["4c-57-00-00-00-01 Mouse"] && !fm.fileExists(atPath: home.appendingPathComponent("Applications/KeyBridge Helper.app").path))
+    check("only its own SSH key goes", (try! String(contentsOf: keys, encoding: .utf8)) == "ssh-rsa A other\nssh-rsa C last\n"); k.replace(b) {}; check("twice does no harm", b.devices.count == 1)
+}
+// Connection: broken and unexpected messages
+do {
+    let s = LinkServer(dir: folder("link"), name: "x", allow: { _, _ in true }, handle: { _, r in _ = r("a") }), port = UInt16.random(in: 20000...48000)
+    check("start", s.start(port: port)); check("port in use", !s.start(port: port)); s.pairing = true; check("pairing", s.pairing)
+    func talk(_ parts: [Data]) -> Data {
+        let f = socket(AF_INET, SOCK_STREAM, 0); defer { close(f) }; var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_port = port.bigEndian; a.sin_addr.s_addr = inet_addr("127.0.0.1")
+        _ = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(f, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        for p in parts { _ = p.withUnsafeBytes { send(f, $0.baseAddress, p.count, 0) } }
+        shutdown(f, SHUT_WR); var all = Data(), buf = [UInt8](repeating: 0, count: 65536); while true { let n = recv(f, &buf, buf.count, 0); if n <= 0 { return all }; all += buf.prefix(n) }
+    }
+    func frame(_ d: Data) -> Data { withUnsafeBytes(of: UInt32(d.count).bigEndian) { Data($0) } + d }
+    func text(_ s: String) -> Data { frame(Data(s.utf8)) }
+    check("hello", talk([text("MB1 hello")]) == text("MB1 x")); check("nonsense", talk([text("GET / HTTP/1.1")]).isEmpty); check("empty message", talk([frame(Data())]).isEmpty); check("too long", talk([Data([0xFF, 0xFF, 0xFF, 0xFF])]).isEmpty); check("cut off", talk([Data([0, 0])]).isEmpty)
+    let b64 = { (n: Int) in Data(count: n).base64EncodedString() }
+    check("pairing with a bad key", talk([text("MB1 pair\npc\n\(b64(10))\nAQAB\n\(b64(32))")]).isEmpty); check("pairing with an impossible key", talk([text("MB1 pair\npc\n\(b64(256))\n\(b64(0))\n\(b64(32))")]).isEmpty)
+    let n = Data((0..<256).map { _ in UInt8.random(in: 0...255) } ); var odd = n; odd[0] |= 0x80; odd[255] |= 1
+    let r = talk([text("MB1 pair\npc\n\(odd.base64EncodedString())\nAQAB\n\(b64(32))"), frame(Data(count: 32))]); check("a number that breaks its promise", r.count > 300 && s.key == nil)
+    check("a PC we don't know", talk([text("MB1 open\nabc\n\(b64(32))")]) == text("unknown"))
+    let k = Data(count: 32); try! k.write(to: s.keyFile); let id = SHA256.hash(data: k).prefix(8).map { String(format: "%02x", $0) }.joined()
+    check("known name, wrong proof", talk([text("MB1 open\n\(id)\n\(b64(32))"), frame(Data(count: 32))]).count > 80)
+}
+// Updates
+do {
+    let hash = SHA256.hash(data: Data("abc".utf8)).map { String(format: "%02x", $0) }.joined(); var asked = ""
+    let r = try! Release("2.10.0\r\n\(hash.uppercased())  a.aar\n\(String(hash.reversed())) b.aar\n")
+    check("newer", r.newer(than: "2.9.1") && !r.newer(than: "2.10.0") && !r.newer(than: "3.0.0")); check("fetch", (try? r.fetch("a.aar") { asked = $0; return Data("abc".utf8) }) == Data("abc".utf8) && asked == "https://github.com/shluboto/MagicBridge/releases/download/v2.10.0/a.aar")
+    check("damaged", fails("damaged") { _ = try r.fetch("b.aar") { _ in Data("abc".utf8) } }); check("missing", fails("missing") { _ = try r.fetch("c.aar") { _ in Data() } }); check("no version file", fails("can't be read") { _ = try Release("<html>") })
+    let f = folder("files").appendingPathComponent("x"); try! Data("abc".utf8).write(to: f); check("download", (try? Release.download(f.absoluteString)) == Data("abc".utf8)); check("no file", fails("") { _ = try Release.download(f.absoluteString + "y") })
+
+    // run.sh puts these here: old/ = version 1.0.0, good.aar = version 9.9.9, evil.aar = changed after signing, other.aar = another app
+    let app = root.appendingPathComponent("old/MagicBridge.app"); let aar = { (n: String) in try! Data(contentsOf: root.appendingPathComponent(n)) }
+    let version = { (NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleShortVersionString"] as? String) ?? "" }
+    for (n, why) in [("evil.aar", "not a valid"), ("other.aar", "not a valid")] { check("\(n) is refused", fails(why) { try Update.install(aar(n), version: "9.9.9", over: app) } && version() == "1.0.0") }
+    check("wrong version is refused", fails("not a valid") { try Update.install(aar("good.aar"), version: "9.9.8", over: app) } && version() == "1.0.0"); check("rubbish is refused", fails("") { try Update.install(Data("abc".utf8), version: "9.9.9", over: app) } && version() == "1.0.0")
+    do { try Update.install(aar("good.aar"), version: "9.9.9", over: app); check("updated", version() == "9.9.9") } catch { check("update: \(error)", false) }
+}
+print("Mac code: \(good) checks passed, \(bad) failed")
+exit(bad == 0 ? 0 : 1)

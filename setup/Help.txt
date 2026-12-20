@@ -6,7 +6,7 @@ MagicBridge - Apple keyboard and mouse on Windows 11
         program isn't signed: "More info" > "Run anyway".
    Mac: open MagicBridge.dmg, drag MagicBridge to Applications and open it there. The first
         time macOS refuses it: System Settings > Privacy & Security > "Open Anyway".
-   Updates: install the new version the same way. Your settings stay.
+   Updates: MB menu > "Check for updates" on both computers. Your settings stay.
    Remove: PC: Windows Settings > Apps > MagicBridge > Uninstall.
         Mac: quit MagicBridge and move it from Applications to the Trash.
 

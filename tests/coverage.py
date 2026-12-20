@@ -1,0 +1,23 @@
+# Prints how many lines the tests reach per file, and fails below the limit.   coverage.py win.xml mac.json limit "win files" "mac files"
+import json, os, sys
+import xml.etree.ElementTree as ET
+
+xml, js, want, win, mac = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4].split(), sys.argv[5].split()
+lines = {}
+for m in ET.parse(xml).iter('method'):
+    name = os.path.basename(m.get('filename') or '')
+    for s in m.iter('statement'):
+        d = lines.setdefault(name, {}); n = int(s.get('line')); d[n] = max(d.get(n, 0), int(s.get('counter')))
+rows = []
+for f in win:
+    d = lines.get(f + '.cs', {}); rows.append(('src/' + f + '.cs', sum(1 for v in d.values() if v), len(d), [n for n in sorted(d) if not d[n]]))
+for f in json.load(open(js))['data'][0]['files']:
+    l = f['summary']['lines']; rows.append(('mac/' + os.path.basename(f['filename']), l['covered'], l['count'], []))
+assert len(rows) == len(win) + len(mac), rows
+low = 0
+print('\nLines reached by the tests')
+for name, hit, all_, missed in rows:
+    p = 100.0 * hit / all_ if all_ else 0; low += p < want
+    print('  %-22s %5.1f %%  %4d of %4d  %s%s' % (name, p, hit, all_, 'BELOW %d %%' % want if p < want else '', '  not: ' + ' '.join(map(str, missed)) if missed else ''))
+h, a = sum(r[1] for r in rows), sum(r[2] for r in rows); print('  %-22s %5.1f %%  %4d of %4d' % ('together', 100.0 * h / a, h, a))
+sys.exit(1 if low else 0)

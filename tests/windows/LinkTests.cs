@@ -1,9 +1,9 @@
-// Runs the Windows connection code against tests/main.swift.
+// The Windows connection code against the real Mac connection code (tests/mac/server).
 using System; using System.IO; using System.Net; using System.Net.Sockets; using System.Collections.Generic; using System.Threading; using MagicBridge;
-static class Client
+static class LinkTests
 {
-    static int bad; static string dir, log; static int port;
-    static void Is(string what, bool ok) { Console.WriteLine((ok ? "ok    " : "FAIL  ") + what); if (!ok) bad++; }
+    static string dir, log; static int port;
+    static void Is(string what, bool ok) { Check.Is(what, ok); }
     static string Log() { using (FileStream f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) return new StreamReader(f).ReadToEnd(); }
     static void Flag(string n, bool on) { string p = Path.Combine(dir, n); if (on) File.WriteAllText(p, ""); else File.Delete(p); Thread.Sleep(200); }
     static string Run(byte[] k, string cmd, int p = 0)
@@ -40,9 +40,9 @@ static class Client
         }
     }
 
-    static int Main(string[] a)
+    public static void Run(string d, int p, string l)
     {
-        dir = a[0]; port = int.Parse(a[1]); log = a[2]; const string M = "4c-57-00-00-00-01", K = "80-4a-00-00-00-02";
+        dir = d; port = p; log = l; const string M = "4c-57-00-00-00-01", K = "80-4a-00-00-00-02";
         Is("the Mac says its name", Link.Hello("127.0.0.1", port) == "Test Mac");
         Flag("closed", true); string e = Fails(delegate { Link.Pair("127.0.0.1", "PC", delegate { }, port); }); Is("no pairing while Settings is closed: " + e, e != null && e.Contains("open Settings")); Flag("closed", false);
         Flag("refuse", true); e = Fails(delegate { Link.Pair("127.0.0.1", "PC", delegate { }, port); }); Is("refused on the Mac: " + e, e != null && e.Contains("allow")); Flag("refuse", false);
@@ -62,6 +62,6 @@ static class Client
         Flag("cable", true); r = Switch(k, ""); Is("a cable stops F16", r.Contains("Unplug the cable") && !r.Contains("unpair")); Flag("cable", false);
         Is("a long report", Run(k, "pcreport r1-1\n" + new string('x', 300000)) == "");
         Is("the log", Run(k, "maclog").Contains("to the PC"));
-        Console.WriteLine(bad == 0 ? "ALL OK" : bad + " FAILED"); return bad;
+        Check.Is("nobody there", Link.Hello("127.0.0.1", 1) == null);
     }
 }

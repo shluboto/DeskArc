@@ -5,61 +5,15 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.1.2.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 
 namespace MagicBridge
 {
-    public static class Config
-    {
-        public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagicBridge");
-        public static string Mac = "";                // the Mac's address
-        public static byte[] MacKey = new byte[0];    // the secret shared with the Mac, encrypted for this Windows user on disk
-
-        // Takes over the settings of KeyBridge, the name this app had before. The Mac has to be connected again.
-        public static void TakeOver(string old, string dir)
-        {
-            if (!Directory.Exists(old) || Directory.Exists(dir)) return;
-            Directory.CreateDirectory(dir);
-            foreach (string n in new string[] { "settings.ini", "switch.log", "brightness.log" })
-                if (File.Exists(Path.Combine(old, n))) File.Copy(Path.Combine(old, n), Path.Combine(dir, n));
-            Directory.Delete(old, true);
-        }
-
-        public static Settings Load()
-        {
-            Settings s = new Settings();
-            Directory.CreateDirectory(Dir);
-            string f = Path.Combine(Dir, "settings.ini");
-            if (!File.Exists(f)) return s;
-            foreach (string line in File.ReadAllLines(f))
-            {
-                int i = line.IndexOf('='); if (i < 1) continue;
-                string k = line.Substring(0, i), v = line.Substring(i + 1);
-                if (k == "Mac") { if (v.IndexOf('@') < 0) Mac = v; continue; }
-                if (k == "MacKey") { try { MacKey = ProtectedData.Unprotect(Convert.FromBase64String(v), null, DataProtectionScope.CurrentUser); } catch (Exception) { } continue; }
-                FieldInfo p = typeof(Settings).GetField(k);
-                if (p == null) continue;
-                try { p.SetValue(s, p.FieldType.IsEnum ? Enum.Parse(p.FieldType, v) : Convert.ChangeType(v, p.FieldType)); } catch (Exception) { }
-            }
-            return s;
-        }
-
-        public static void Save(Settings s)
-        {
-            List<string> l = new List<string>();
-            foreach (FieldInfo p in typeof(Settings).GetFields()) l.Add(p.Name + "=" + p.GetValue(s));
-            l.Add("Mac=" + Mac);
-            if (MacKey.Length > 0) l.Add("MacKey=" + Convert.ToBase64String(ProtectedData.Protect(MacKey, null, DataProtectionScope.CurrentUser)));
-            File.WriteAllLines(Path.Combine(Dir, "settings.ini"), l.ToArray());
-        }
-    }
-
     class HotkeyWindow : NativeWindow
     {
         public Action Pressed;
@@ -121,7 +75,7 @@ namespace MagicBridge
         readonly SynchronizationContext ui;
         readonly Native.HookProc proc, mouseProc;
         readonly MouseLogic mouse;
-        readonly Switcher switcher;
+        readonly Switcher switcher; readonly IRadio radio = new Bluetooth();
         readonly Dimmer dimmer = new Dimmer();
         IntPtr hook, mouseHook; bool present, mousePresent, active;
 
@@ -135,7 +89,7 @@ namespace MagicBridge
             tray.ContextMenuStrip.Opening += delegate { BuildMenu(); };
             BuildMenu();
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
-            switcher = new Switcher(
+            switcher = new Switcher(radio,
                 delegate(string t, bool bad) { ui.Post(delegate { tray.ShowBalloonTip(4000, "MagicBridge", t, bad ? ToolTipIcon.Warning : ToolTipIcon.Info); }, null); },
                 delegate { ui.Post(delegate { ReleaseAll(); }, null); });
             Native.NoBrightness = delegate { ui.Post(delegate { tray.ShowBalloonTip(6000, "MagicBridge", "This screen ignores brightness commands, so F1/F2 now darken the picture instead.", ToolTipIcon.Info); }, null); };
@@ -143,7 +97,8 @@ namespace MagicBridge
             Native.SoftDimActive = delegate { return dimmer.Active; };
             Native.SoftDim = delegate(int d) { ui.Post(delegate { dimmer.Change(d); }, null); };
             switcher.MacMoved = delegate(string l) { ui.Post(delegate { Config.Mac = l; Config.Save(s); }, null); };
-            switcher.SetMac(Config.Mac, Config.MacKey);
+            switcher.Scan = NetworkScan.Run; switcher.Report = delegate { return Report.Text(switcher, false); };
+            switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
             bool hotOk = Native.RegisterHotKey(hot.Handle, 2, 0x4000, 0x7F); // F16, no repeat
             hotOk |= Native.RegisterHotKey(hot.Handle, 1, 0x400B, 'K'); // backup: Win+Ctrl+Alt+K = control+option+cmd+K
@@ -217,7 +172,7 @@ namespace MagicBridge
                 try
                 {
                     string r = RepairWatch.Run(
-                        delegate { return Bluetooth.Paired(addr); }, delegate { return Bluetooth.Connected(addr); },
+                        delegate { return radio.Paired(addr); }, delegate { return radio.Connected(addr); },
                         delegate { return switcher.Busy; }, Thread.Sleep,
                         delegate { ui.Post(delegate { tray.ShowBalloonTip(6000, "MagicBridge", "Scrolling is set up. Click the mouse once more to reconnect it.", ToolTipIcon.Info); }, null); });
                     Switcher.Log("scroll repair: " + r);
@@ -249,7 +204,7 @@ namespace MagicBridge
                                     {
                                         string[] f = i == null ? null : i.GetValue("LowerFilters") as string[];
                                         System.Text.RegularExpressions.Match a = System.Text.RegularExpressions.Regex.Match(inst, "&([0-9A-F]{12})_", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                                        if (i != null && (f == null || Array.IndexOf(f, "applewirelessmouse") < 0)) return a.Success ? Bluetooth.Parse(a.Groups[1].Value) : ulong.MaxValue;
+                                        if (i != null && (f == null || Array.IndexOf(f, "applewirelessmouse") < 0)) return a.Success ? Address.Parse(a.Groups[1].Value) : ulong.MaxValue;
                                     }
                                 }
                                 catch (Exception) { }
@@ -361,10 +316,45 @@ namespace MagicBridge
             m.Add(b);
             m.Add(new ToolStripSeparator());
             m.Add(Item("Copy diagnosis report", false, ShowReport));
+            m.Add(Item("Check for updates...", false, CheckForUpdates));
             m.Add(Item("Help", false, delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } }));
             m.Add(Item("Start with Windows", AutoStart(), delegate { SetAutoStart(!AutoStart()); }));
             m.Add(Item("Quit", false, Quit));
         }
+
+        bool updating;
+        void CheckForUpdates()
+        {
+            if (updating) return;
+            updating = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Action<Action> back = delegate(Action a) { ui.Post(delegate { a(); }, null); };
+                try
+                {
+                    Release r = Release.Parse(System.Text.Encoding.UTF8.GetString(Release.Download(Release.Url + "version.txt")));
+                    if (!r.NewerThan(Switcher.Version)) { back(delegate { updating = false; MessageBox.Show("You have the newest version (" + Switcher.Version + ").", "MagicBridge"); }); return; }
+                    back(delegate
+                    {
+                        if (MessageBox.Show("Version " + r.Version + " is available. You have " + Switcher.Version + ".\n\nInstall it now? MagicBridge restarts and your settings stay. Update the Mac as well.",
+                            "MagicBridge", MessageBoxButtons.YesNo) != DialogResult.Yes) { updating = false; return; }
+                        tray.ShowBalloonTip(4000, "MagicBridge", "Downloading version " + r.Version + "...", ToolTipIcon.Info);
+                        ThreadPool.QueueUserWorkItem(delegate
+                        {
+                            try
+                            {
+                                string f = Path.Combine(Path.GetTempPath(), "MagicBridge-Setup-" + r.Version + ".exe");
+                                File.WriteAllBytes(f, r.Fetch("MagicBridge-Setup.exe", Release.Download));
+                                System.Diagnostics.Process.Start(f, "/quiet"); // closes this program, replaces it and starts the new one
+                            }
+                            catch (Exception e) { back(delegate { updating = false; UpdateFailed(e); }); }
+                        });
+                    });
+                }
+                catch (Exception e) { back(delegate { updating = false; UpdateFailed(e); }); }
+            });
+        }
+        static void UpdateFailed(Exception e) { MessageBox.Show("The update didn't work: " + e.Message + "\n\nNothing was changed. You can also download it from github.com/shluboto/MagicBridge/releases.", "MagicBridge"); }
 
         Form connect;
         void AskMac()
@@ -384,7 +374,7 @@ namespace MagicBridge
             tray.ShowBalloonTip(3000, "MagicBridge", "Collecting the diagnosis report...", ToolTipIcon.Info);
             ThreadPool.QueueUserWorkItem(delegate
             {
-                string text = switcher.Report(true);
+                string text = Report.Text(switcher, true);
                 ui.Post(delegate
                 {
                     Form f = new Form(); f.Text = "MagicBridge diagnosis report"; f.ClientSize = new Size(820, 560); f.StartPosition = FormStartPosition.CenterScreen;

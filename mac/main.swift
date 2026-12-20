@@ -1,6 +1,8 @@
 // MagicBridge for Mac - the MB menu in the menu bar, the F16 key and the windows.
 import AppKit
 import Carbon
+import CoreBluetooth
+import ServiceManagement
 import SwiftUI
 import UserNotifications
 
@@ -18,15 +20,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MagicBridge")
         bridge = Bridge(dir: dir, radio: MacRadio(), cabled: cabledDevices, tell: { [weak self] t in self?.notify(t) })
         server = LinkServer(dir: dir, name: Host.current().localizedName ?? "Mac", allow: { [weak self] pc, code in self?.allow(pc, code) ?? false }, handle: bridge.answer)
-        model = Model(bridge, server)
-        if KeyBridge.installed {
+        model = Model(bridge, server, Model.System(
+            bluetoothDenied: { [.denied, .restricted].contains(CBManager.authorization) },
+            startsAtLogin: { SMAppService.mainApp.status == .enabled },
+            setStartAtLogin: { on in if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }))
+        let old = KeyBridge(home: FileManager.default.homeDirectoryForCurrentUser)
+        if old.installed {
             guard ask("MagicBridge replaces KeyBridge", "Your chosen devices are taken over and the old KeyBridge Helper is removed.\n\nMagicBridge doesn't need Remote Login. If you only used it for KeyBridge, you can switch it off in System Settings > General > Sharing.", "Continue", "Quit") else { return NSApp.terminate(nil) }
-            KeyBridge.replace(bridge)
+            old.replace(bridge) {
+                NSRunningApplication.runningApplications(withBundleIdentifier: "com.keybridge.helper").forEach { if !$0.terminate() { $0.forceTerminate() } }
+            }
         }
         _ = bridge.radio.ready // macOS asks for Bluetooth access here
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         buildMenu(); registerF16()
-        if !server.start() { alert("MagicBridge can't reach the PC", "Another program uses network port \(LinkServer.defaultPort). Quit it, then open MagicBridge again.") }
+        startServer(tries: 20)
         if !UserDefaults.standard.bool(forKey: "started") { openWelcome() }
         else if bridge.devices.isEmpty || server.key == nil { openSettings() }
     }
@@ -39,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let m = NSMenu(); m.delegate = self; m.autoenablesItems = false; state.isEnabled = false
         m.addItem(state); m.addItem(.separator())
         for (t, a) in [("Move Keyboard and Mouse to the PC  (F16)", #selector(move)), ("", nil), ("Settings…", #selector(openSettings)), ("Copy Diagnosis Report", #selector(report)),
-                       ("Show Log", #selector(showLog)), ("", nil), ("Quit MagicBridge", #selector(quit))] as [(String, Selector?)] {
+                       ("Show Log", #selector(showLog)), ("", nil), ("Check for Updates…", #selector(update)), ("Quit MagicBridge", #selector(quit))] as [(String, Selector?)] {
             if let a { let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; m.addItem(i) } else { m.addItem(.separator()) }
         }
         item.menu = m
@@ -60,6 +68,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 self.item.button?.title = "MB"
                 NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string)
                 self.notify("The diagnosis report of both computers is copied. Paste it with cmd+V.")
+            }
+        }
+    }
+
+    // After an update the old program may need a moment to let go of the port.
+    private func startServer(tries: Int) {
+        if server.start() { return }
+        if tries > 0 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.startServer(tries: tries - 1) } }
+        alert("MagicBridge can't reach the PC", "Another program uses network port \(LinkServer.defaultPort). Quit it, then open MagicBridge again.")
+    }
+
+    // ---- updates ----
+    private var updating = false
+    @objc func update() {
+        if updating { return }
+        updating = true
+        DispatchQueue.global().async { [self] in
+            defer { onMain { updating = false } }
+            do {
+                guard let text = String(data: try Release.download(Release.url + "version.txt"), encoding: .utf8) else { throw Problem("the version file can't be read") }
+                let r = try Release(text)
+                guard r.newer(than: appVersion) else { return onMain { alert("You have the newest version", "MagicBridge \(appVersion)") } }
+                guard onMain({ ask("MagicBridge \(r.version) is available", "You have \(appVersion). MagicBridge restarts, and your settings stay. Update the PC as well.", "Install", "Not Now") }) else { return }
+                notify("Downloading version \(r.version)…")
+                let app = Bundle.main.bundleURL
+                try Update.install(try r.fetch("MagicBridge.aar", Release.download), version: r.version, over: app)
+                onMain {
+                    let c = NSWorkspace.OpenConfiguration(); c.createsNewApplicationInstance = true
+                    NSWorkspace.shared.openApplication(at: app, configuration: c) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
+                }
+            } catch {
+                onMain { alert("The update didn't work", "\(error.localizedDescription)\n\nYou can also download it from github.com/shluboto/MagicBridge/releases.") }
             }
         }
     }
