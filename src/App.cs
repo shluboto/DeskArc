@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.6.0.0")]
+[assembly: AssemblyVersion("2.7.0.0")]
 
 namespace MagicBridge
 {
@@ -72,6 +72,7 @@ namespace MagicBridge
         readonly NotifyIcon tray = new NotifyIcon();
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         readonly HotkeyWindow hot = new HotkeyWindow();
+        SpecialKeys special; // logs keys such as eject, to find out what Windows lets through
         readonly SynchronizationContext ui;
         readonly Native.HookProc proc, mouseProc;
         readonly MouseLogic mouse;
@@ -82,7 +83,7 @@ namespace MagicBridge
         public TrayApp()
         {
             ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            engine = new Engine(s); proc = OnKey;
+            engine = new Engine(s); engine.Where = Native.Front; proc = OnKey;
             mouse = new MouseLogic(s); mouseProc = OnMouse;
             Look();
             tray.ContextMenuStrip = new ContextMenuStrip();
@@ -99,6 +100,7 @@ namespace MagicBridge
             switcher.Scan = NetworkScan.Run; switcher.Prepare = delegate { Switcher.Log("scroll filter prepared: " + ScrollTask.RunAndWait(8000)); }; switcher.Report = delegate { return Report.Text(switcher, false); };
             switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
+            try { special = new SpecialKeys(); } catch (Exception e) { Switcher.Log("special keys: " + e.Message); }
             string busy = SetSwitchKey(Hotkey.Parse(s.SwitchKey));
             InstallHook(); Refresh(); tray.Visible = true;
             if (busy != null) tray.ShowBalloonTip(5000, "MagicBridge", busy + " Choose another switch key in Settings.", ToolTipIcon.Warning);

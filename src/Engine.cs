@@ -8,17 +8,18 @@ namespace MagicBridge
     {
         public const int Back = 0x08, Tab = 0x09, Enter = 0x0D, Caps = 0x14, Space = 0x20,
             PgUp = 0x21, PgDn = 0x22, End = 0x23, Home = 0x24, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28,
-            PrtSc = 0x2C, Ins = 0x2D, Del = 0x2E, LWin = 0x5B, RWin = 0x5C, F1 = 0x70, F4 = 0x73, F12 = 0x7B,
+            PrtSc = 0x2C, Ins = 0x2D, Del = 0x2E, LWin = 0x5B, RWin = 0x5C, F1 = 0x70, F3 = 0x72, F4 = 0x73, F11 = 0x7A, F12 = 0x7B,
             LShift = 0xA0, RShift = 0xA1, LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5,
             Mute = 0xAD, VolDown = 0xAE, VolUp = 0xAF, Next = 0xB0, Prev = 0xB1, Play = 0xB3,
-            Minus = 0xBD, Period = 0xBE, Oem5 = 0xDC, Oem102 = 0xE2,
+            Minus = 0xBD, Period = 0xBE, Oem5 = 0xDC, Oem102 = 0xE2, Oem4 = 0xDB, Oem6 = 0xDD, // Oem4/Oem6: [ and ] (US), Ü and + (German)
             Mask = 0xE8, NumLock = 0x90, Esc = 0x1B, Clear = 0x0C, NecEqual = 0x92; // unassigned key: stops a lone Alt/Win from opening a menu
     }
 
     public enum CmdMode { Ctrl, Windows }
     public enum FnKey { None, RightCommand, CapsLock }
     public enum OutKind { Key, Char, Action }
-    public enum AppAction { None, BrightnessDown, BrightnessUp, Lock, Minimize }
+    public enum AppAction { None, BrightnessDown, BrightnessUp, Lock, Minimize, HideOthers }
+    public enum Place { Other, Files, Browser } // the window in front: Explorer or the desktop, a web browser, anything else
 
     public class Settings
     {
@@ -36,6 +37,7 @@ namespace MagicBridge
         public bool MacNumpad = true;        // keypad always types numbers, "clear" = Esc, "=" types =
         public bool RightDragScroll = true;  // hold the right mouse button and move = scroll
         public bool ReverseScroll = false;
+        public bool MacShortcuts = true;     // Finder and app shortcuts from Apple's list (redo, find next, hide, ...)
         public string SwitchKey = "F16";     // see Hotkey
     }
 
@@ -51,7 +53,8 @@ namespace MagicBridge
         public Settings S;
         public bool GermanLayout;
         public bool Extended;
-        public bool FullScreen; // set by the caller: a full-screen app (usually a game) is in front // set by the caller: key came with the "extended" flag (real arrow keys do)
+        public bool FullScreen; // set by the caller: a full-screen app (usually a game) is in front
+        public Func<Place> Where = delegate { return Place.Other; }; // asked only when a shortcut depends on the window in front
 
         readonly HashSet<int> os = new HashSet<int>();        // modifiers Windows believes are down
         readonly HashSet<int> cmdHeld = new HashSet<int>();
@@ -236,7 +239,7 @@ namespace MagicBridge
             bool ctrl = os.Contains(VK.LCtrl) || os.Contains(VK.RCtrl);
             if (os.Contains(VK.LAlt) && !ctrl)
             {
-                if (S.TextNavigation && (k == VK.Left || k == VK.Right || k == VK.Back))
+                if (S.TextNavigation && (k == VK.Left || k == VK.Right || k == VK.Up || k == VK.Down || k == VK.Back))
                 { Chord(k, true, VK.LCtrl); return true; }
                 if (optHeld.Count > 0)
                 {
@@ -270,7 +273,13 @@ namespace MagicBridge
 
         bool CmdCombo(int k, bool repeat)
         {
-            if (ctrlWin) return false; // with the Windows key held, Cmd is plain Ctrl (e.g. Ctrl+Win+arrows)
+            if (ctrlWin || physLCtrl) // control+Cmd
+            {
+                if (k == 'Q') { if (!repeat) Do(AppAction.Lock); return true; }
+                if (S.MacShortcuts && k == 'F') { if (!repeat) Chord(VK.F11, false); return true; }                 // full screen
+                if (S.MacShortcuts && k == VK.Space) { if (!repeat) Chord(VK.Period, false, VK.LWin); return true; } // emoji
+                if (ctrlWin) return false; // otherwise, with the Windows key held, Cmd is plain Ctrl (e.g. Ctrl+Win+arrows)
+            }
             if (k == VK.Tab)
             {
                 altTab = true;
@@ -279,6 +288,7 @@ namespace MagicBridge
                 Tap(VK.Tab);
                 return true;
             }
+            if (S.MacShortcuts && MacShortcut(k, repeat)) return true;
             if (S.TextNavigation)
             {
                 if (k == VK.Left) { Chord(VK.Home, true); return true; }
@@ -288,12 +298,37 @@ namespace MagicBridge
             }
             bool shift = Shift();
             if (k == VK.Space) { if (!repeat) Chord('S', false, VK.LWin); return true; }
-            if (k == 'Q' && physLCtrl) { if (!repeat) Do(AppAction.Lock); return true; }
             if (k == 'Q' && !shift) { if (!repeat) Chord(VK.F4, false, VK.LAlt); return true; }
             if (k == 'M' && !shift) { if (!repeat) Do(AppAction.Minimize); return true; }
             if (shift && k == '3') { if (!repeat) Chord(VK.PrtSc, false, VK.LWin); return true; }
             if (shift && k == '4') { if (!repeat) Chord('S', false, VK.LWin, VK.LShift); return true; }
             if (shift && k == '5') { if (!repeat) Chord('R', false, VK.LWin, VK.LShift); return true; }
+            return false;
+        }
+
+        // From Apple's list of Mac keyboard shortcuts, as far as Windows has the same thing.
+        bool MacShortcut(int k, bool repeat)
+        {
+            bool shift = Shift(), option = optHeld.Count > 0 || os.Contains(VK.LAlt);
+            Place where = k == VK.Back || k == VK.Up || k == VK.Down || k == 'I' || k == VK.Oem4 || k == VK.Oem6 || (shift && k == 'G') ? Where() : Place.Other;
+            if (k == VK.Back)
+            {
+                if (where == Place.Files) { if (!repeat) { if (option) Chord(VK.Del, false, VK.LShift); else Chord(VK.Del, false); } return true; } // Trash, or delete at once
+                if (option) return false;
+                Chord(VK.Home, false, VK.LShift); Chord(VK.Back, false); return true;  // delete to the start of the line; at its start, join it to the line above
+            }
+            if (where == Place.Files)
+            {
+                if (k == 'I' && !shift) { if (!repeat) Chord(VK.Enter, false, VK.LAlt); return true; } // Get Info: Properties
+                if (k == VK.Up) { Chord(VK.Up, false, VK.LAlt); return true; }                           // enclosing folder
+                if (k == VK.Down) { if (!repeat) Chord(VK.Enter, false); return true; }                  // open
+                if (shift && k == 'G') { if (!repeat) Chord('L', false, VK.LCtrl); return true; }        // Go to Folder: address bar
+            }
+            if (where != Place.Other && (k == VK.Oem4 || k == VK.Oem6)) { Chord(k == VK.Oem4 ? VK.Left : VK.Right, false, VK.LAlt); return true; } // back, forward
+            if (shift && k == 'Z') { Chord('Y', false, VK.LCtrl); return true; }                         // redo
+            if (k == 'G') { Chord(VK.F3, true); return true; }                                           // find next / previous
+            if (k == 'H' && !shift) { if (!repeat) Do(option ? AppAction.HideOthers : AppAction.Minimize); return true; }
+            if (option && k == VK.Esc) { if (!repeat) Chord(VK.Esc, false, VK.LCtrl, VK.LShift); return true; } // Force Quit: Task Manager
             return false;
         }
 

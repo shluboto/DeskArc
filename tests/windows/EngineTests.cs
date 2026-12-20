@@ -28,10 +28,10 @@ static class EngineTests
         }
         return last;
     }
-    static void T(string keys, string want, Action<Settings> set = null, bool german = true, bool full = false)
+    static void T(string keys, string want, Action<Settings> set = null, bool german = true, bool full = false, Place where = Place.Other)
     {
         Settings s = new Settings(); if (set != null) set(s);
-        Check.Same(keys, Play(new Engine(s) { GermanLayout = german, FullScreen = full }, keys), want);
+        Check.Same(keys + " in " + where, Play(new Engine(s) { GermanLayout = german, FullScreen = full, Where = () => where }, keys), want);
     }
 
     public static void Run()
@@ -89,6 +89,27 @@ static class EngineTests
         T("+NecEqual", "'='"); T("-NecEqual", "block"); T("+Clear@59", "'='"); T("+Clear", "pass");
         // ^ and <
         T("+Oem5", "+Oem102", s => s.SwapCaretAngle = true); T("+Oem102", "+Oem5", s => s.SwapCaretAngle = true); T("+Oem5 -Oem5", "-Oem102", s => s.SwapCaretAngle = true); T("+X", "pass", s => s.SwapCaretAngle = true); T("+Oem5", "pass");
+        // more of Apple's shortcuts
+        T("+LWin +LShift +Z", "-LShift +Y -Y +LShift"); T("+LWin +Z", "pass");
+        T("+LWin +G", "-LCtrl +F3 -F3 +LCtrl"); T("+LWin +LShift +G", "-LCtrl +F3 -F3 +LCtrl");
+        T("+LWin +H", "Minimize"); T("+LWin +H +H", "block"); T("+LWin +LAlt +H", "HideOthers"); T("+LWin +LShift +H", "pass");
+        T("+LWin +LAlt +Esc", "+Mask -Mask -LAlt +LShift +Esc -Esc -LShift +LAlt +Mask -Mask"); T("+LWin +LAlt +Esc +Esc", "block"); T("+LWin +Esc", "pass");
+        T("+LCtrl +LWin +F", "+Mask -Mask -LWin -LCtrl +F11 -F11 +LWin +LCtrl +Mask -Mask"); T("+LCtrl +LWin +F +F", "block");
+        T("+LCtrl +LWin +Space", "-LCtrl +Period -Period +LCtrl"); T("+LCtrl +LWin +Space +Space", "block"); T("+LCtrl +LWin +X", "pass");
+        T("+LCtrl +LWin +Q", "Lock"); T("+LCtrl +LWin +F", "pass", s => s.MacShortcuts = false);
+        T("+LCtrl +LWin +F", "-LCtrl +F11 -F11 +LCtrl", s => s.ControlIsWin = false);
+        T("+LWin +Back", "-LCtrl +LShift +Home -Home -LShift +LCtrl -LCtrl +Back -Back +LCtrl"); T("+LWin +Back +Back", "-LCtrl +LShift +Home -Home -LShift +LCtrl -LCtrl +Back -Back +LCtrl"); T("+LWin +LAlt +Back", "pass");
+        T("+LWin +Back", "-LCtrl +Del -Del +LCtrl", null, true, false, Place.Files); T("+LWin +Back +Back", "block", null, true, false, Place.Files);
+        T("+LWin +LAlt +Back", "+Mask -Mask -LCtrl -LAlt +LShift +Del -Del -LShift +LCtrl +LAlt +Mask -Mask", null, true, false, Place.Files);
+        T("+LWin +I", "-LCtrl +LAlt +Enter -Enter -LAlt +LCtrl", null, true, false, Place.Files); T("+LWin +I +I", "block", null, true, false, Place.Files);
+        T("+LWin +I", "pass"); T("+LWin +LShift +I", "pass", null, true, false, Place.Files);
+        T("+LWin +Up", "-LCtrl +LAlt +Up -Up -LAlt +LCtrl", null, true, false, Place.Files); T("+LWin +Down", "-LCtrl +Enter -Enter +LCtrl", null, true, false, Place.Files);
+        T("+LWin +Down +Down", "block", null, true, false, Place.Files); T("+LWin +Up", "+Home -Home"); T("+LWin +Down", "+End -End", null, true, false, Place.Browser);
+        T("+LWin +LShift +G", "-LShift +L -L +LShift", null, true, false, Place.Files); T("+LWin +LShift +G +G", "block", null, true, false, Place.Files);
+        T("+LWin +Oem4", "-LCtrl +LAlt +Left -Left -LAlt +LCtrl", null, true, false, Place.Browser); T("+LWin +Oem6", "-LCtrl +LAlt +Right -Right -LAlt +LCtrl", null, true, false, Place.Files);
+        T("+LWin +Oem4", "pass"); T("+LWin +LShift +Z", "pass", s => s.MacShortcuts = false); T("+LWin +Back", "pass", s => s.MacShortcuts = false);
+        T("+LAlt +Up", "+Mask -Mask -LAlt +LCtrl +Up -Up -LCtrl +LAlt +Mask -Mask"); T("+LShift +LAlt +Down", "+Mask -Mask -LAlt +LCtrl +Down -Down -LCtrl +LAlt +Mask -Mask");
+        int asked = 0; Engine e2 = new Engine(new Settings()) { Where = () => { asked++; return Place.Files; } }; Play(e2, "+LWin +C"); Check.Same("the window in front is only asked when needed", asked, 0);
         // reset lets go of everything
         { Engine e = new Engine(new Settings()); Play(e, "+LWin +Home@47"); List<Out> o = new List<Out>(); e.Reset(o); Check.Same("reset", Text(o), "-LCtrl -Num7"); Check.Same("after reset", Play(e, "+C"), "pass"); }
         NothingSticks();

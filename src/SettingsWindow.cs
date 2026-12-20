@@ -33,6 +33,7 @@ namespace MagicBridge
             Check("Top row: brightness, media and volume first", s.MediaFirst, delegate(bool v) { s.MediaFirst = v; });
             Check("In full-screen games, F1-F12 are normal F-keys", s.GameFKeys, delegate(bool v) { s.GameFKeys = v; });
             Check("Mac shortcuts with arrows (Cmd/Option + arrows)", s.TextNavigation, delegate(bool v) { s.TextNavigation = v; });
+            Check("More Mac shortcuts (redo, find next, hide, Finder keys in Explorer...)", s.MacShortcuts, delegate(bool v) { s.MacShortcuts = v; });
             Check("German Mac characters (Option+L = @)", s.GermanMacChars, delegate(bool v) { s.GermanMacChars = v; });
             Check("Number pad always types numbers, clear = Esc", s.MacNumpad, delegate(bool v) { s.MacNumpad = v; });
             Check("Swap the ^ and < keys", s.SwapCaretAngle, delegate(bool v) { s.SwapCaretAngle = v; });

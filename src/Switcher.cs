@@ -51,7 +51,7 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        public const string Version = "2.6.0";
+        public const string Version = "2.7.0";
 
         // ---- finding the Mac again when its address changes ----
         // Another computer only counts as "the Mac" if it proves that it knows the key.

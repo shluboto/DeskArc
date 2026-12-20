@@ -141,6 +141,44 @@ namespace MagicBridge
             else if (a == AppAction.BrightnessDown) ChangeBrightness(-10);
             else if (a == AppAction.Lock) ThreadPool.QueueUserWorkItem(delegate { LockWorkStation(); });
             else if (a == AppAction.Minimize) { IntPtr h = GetForegroundWindow(); ThreadPool.QueueUserWorkItem(delegate { ShowWindow(h, 6); }); }
+            else if (a == AppAction.HideOthers) { IntPtr h = GetForegroundWindow(); ThreadPool.QueueUserWorkItem(delegate { MinimizeAllBut(h); }); }
+        }
+
+        delegate bool EnumProc(IntPtr h, IntPtr p);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+
+        // Hide others, as on a Mac: every normal app window except the one in front.
+        static void MinimizeAllBut(IntPtr keep)
+        {
+            EnumWindows(delegate(IntPtr h, IntPtr p)
+            {
+                bool app = IsWindowVisible(h) && !IsIconic(h) && GetWindow(h, 4) == IntPtr.Zero && (GetWindowLong(h, -20) & 0x80) == 0; // no owner, no tool window
+                if (h != keep && app && ClassOf(h) != "Progman" && ClassOf(h) != "Shell_TrayWnd") ShowWindow(h, 6);
+                return true;
+            }, IntPtr.Zero);
+        }
+
+        static string ClassOf(IntPtr h) { System.Text.StringBuilder s = new System.Text.StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+
+        // Explorer and the desktop behave like the Finder, browsers like Safari.
+        public static Place Front()
+        {
+            IntPtr h = GetForegroundWindow(); string c = ClassOf(h);
+            if (c == "CabinetWClass" || c == "ExploreWClass" || c == "Progman" || c == "WorkerW") return Place.Files;
+            if (c == "MozillaWindowClass") return Place.Browser;
+            if (c != "Chrome_WidgetWin_1") return Place.Other; // also used by apps such as VS Code, so the program decides
+            try
+            {
+                uint pid; GetWindowThreadProcessId(h, out pid);
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById((int)pid))
+                    return Array.IndexOf(new string[] { "chrome", "msedge", "brave", "opera", "vivaldi" }, p.ProcessName.ToLowerInvariant()) >= 0 ? Place.Browser : Place.Other;
+            }
+            catch (Exception) { return Place.Other; }
         }
 
         // German (Germany/Austria) layout in the active window? Swiss German differs on the Mac, so it is left out.

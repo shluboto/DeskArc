@@ -30,6 +30,14 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    In full-screen games   F1-F12 are normal F-keys (quicksave, overlays ...)
    Right Cmd (held)       stands in for Fn: F1-F12, Home, End, PgUp, PgDn, Delete
    Number pad             always types numbers; "clear" = Esc; "=" types =
+   Shift+Cmd+Z            redo                Cmd+G / Shift+Cmd+G   find next / previous
+   Cmd+H                  minimize window     Option+Cmd+H          minimize all others
+   Option+Cmd+Esc         Task Manager        control+Cmd+F         full screen
+   control+Cmd+Space      emoji               Cmd+delete            delete to start of line
+   In Explorer            Cmd+delete = Recycle Bin, Option+Cmd+delete = delete at once,
+                          Cmd+I = Properties, Cmd+Up / Cmd+Down = up a folder / open,
+                          Shift+Cmd+G = address bar
+   Explorer and browsers  Cmd+[ / Cmd+] = back / forward (German layout: Cmd+Ü / Cmd++)
    Option+L, 5, 6, 7 ...  @ [ ] | { } as on a German Mac (German layout only)
 
 2. MOUSE SCROLLING
