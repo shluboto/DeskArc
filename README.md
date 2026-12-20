@@ -70,3 +70,7 @@ The PC keeps an SSH connection to the Mac open, so no port is opened on the PC. 
 them and the other one pairs them. If that fails, the first one takes them back.
 
 Not affiliated with or endorsed by Apple or Microsoft.
+
+## License
+
+[MIT](LICENSE). Apple's scroll driver is not part of this repository and not covered by it.
