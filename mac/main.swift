@@ -7,7 +7,7 @@ import UserNotifications
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let state = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private var bridge: Bridge!, server: LinkServer!, model: Model!, window: NSWindow?, hotKey: EventHotKeyRef?
+    private var bridge: Bridge!, server: LinkServer!, model: Model!, window: NSWindow?, welcome: NSWindow?, hotKey: EventHotKeyRef?
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let path = Bundle.main.bundlePath
@@ -27,12 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         buildMenu(); registerF16()
         if !server.start() { alert("MagicBridge can't reach the PC", "Another program uses network port \(LinkServer.defaultPort). Quit it, then open MagicBridge again.") }
-        let first = !UserDefaults.standard.bool(forKey: "started")
-        if first { UserDefaults.standard.set(true, forKey: "started"); model.login(true) }
-        if first || bridge.devices.isEmpty || server.key == nil { openSettings() }
+        if !UserDefaults.standard.bool(forKey: "started") { openWelcome() }
+        else if bridge.devices.isEmpty || server.key == nil { openSettings() }
     }
 
-    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { openSettings(); return false }
+    func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows: Bool) -> Bool { if welcome == nil { openSettings() } else { welcome?.makeKeyAndOrderFront(nil) }; return false }
 
     // ---- menu ----
     private func buildMenu() {
@@ -66,6 +65,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     // ---- windows ----
+    private func openWelcome() {
+        let view = WelcomeView(model: model) { [weak self] start in
+            UserDefaults.standard.set(true, forKey: "started")
+            self?.model.login(start)
+            self?.welcome?.close(); self?.welcome = nil
+            self?.openSettings()
+        }
+        let w = NSWindow(contentViewController: NSHostingController(rootView: view))
+        w.title = "Welcome to MagicBridge"; w.styleMask = [.titled]; w.isReleasedWhenClosed = false; w.center(); welcome = w
+        model.open()
+        NSApp.activate(ignoringOtherApps: true); w.makeKeyAndOrderFront(nil)
+    }
+
     @objc func openSettings() {
         if window == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))

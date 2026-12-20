@@ -76,7 +76,7 @@ struct SettingsView: View {
                 Text("To connect a PC, open MagicBridge there and choose Switch PC / Mac > Connect to Mac. Keep this window open.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Section { Toggle("Open at login", isOn: Binding(get: { model.atLogin }, set: { model.login($0) })) }
+            Section { Toggle("Start with Mac", isOn: Binding(get: { model.atLogin }, set: { model.login($0) })) }
         }
         .formStyle(.grouped).frame(width: 480, height: 470)
     }

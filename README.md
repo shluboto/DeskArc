@@ -16,7 +16,7 @@ The full list of keys and settings is in [Help.txt](setup/Help.txt), which the M
 
 ## Status
 
-Version 2.0.0 is new: its connection and switching code is tested, but it has not run on a real PC yet.
+Version 2 is new: its connection and switching code is tested, but it has not run on a real PC yet.
 
 A personal project made for one set of hardware: Windows 11 (AMD64), a MacBook Air with Apple silicon, a Magic Keyboard
 with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layout. Other models may need changes.
@@ -45,9 +45,11 @@ mac/build.sh          # dist/MagicBridge.dmg
 
 ## Install
 
-1. **PC:** open `MagicBridge-Setup.exe` and click Install. Restart the PC once, so that scrolling works.
+1. **PC:** open `MagicBridge-Setup.exe` and click Install. The last page shows what is left to do and lets you choose
+   whether MagicBridge starts with Windows. Restart the PC once if it says so, for scrolling.
 2. **Mac:** open `MagicBridge.dmg`, drag MagicBridge to Applications and open it there. macOS refuses it the first time: allow it
-   under System Settings > Privacy & Security > Open Anyway. Then choose your keyboard and mouse in the Settings window.
+   under System Settings > Privacy & Security > Open Anyway. A welcome window shows the next steps; then choose your
+   keyboard and mouse in the Settings window.
 3. **Connect them:** leave the Settings window open. On the PC, choose MB icon > Switch PC / Mac > Connect to Mac. Both
    computers show the same code: click Allow on the Mac.
 
