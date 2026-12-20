@@ -9,11 +9,11 @@ MagicBridge - Apple keyboard and mouse on Windows 11
         C:\Windows\System32\drivers for the next time.
    Mac: open MagicBridge.dmg, drag MagicBridge to Applications and open it there. The first
         time macOS refuses it: System Settings > Privacy & Security > "Open Anyway".
-   Updates: MB menu > "Check for updates" on both computers. Your settings stay.
+   Updates: MagicBridge menu > "Check for updates" on both computers. Your settings stay.
    Remove: PC: Windows Settings > Apps > MagicBridge > Uninstall.
         Mac: quit MagicBridge and move it from Applications to the Trash.
 
-   MB icon near the clock: left-click = on/off, right-click = settings.
+   MagicBridge icon near the clock: left-click = on/off, right-click = menu and Settings.
 
    Cmd+C, V, Z ...        as on a Mac (Cmd works as Ctrl)
    Cmd+Tab                switch apps
@@ -43,8 +43,8 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    scrolling again within a few seconds and may ask you to click the mouse once more.
 
 3. SWITCHING BETWEEN PC AND MAC
-   Connect once: on the Mac, choose Settings in the MB menu and leave the window open. On the
-   PC: MB icon > Switch PC / Mac > Connect to Mac. Both show the same code: click Allow on the Mac.
+   Connect once: on the Mac, choose Settings in the MagicBridge menu and leave the window open. On the
+   PC: icon > Settings > Connect to Mac. Both show the same code: click Allow on the Mac.
    Then F16 moves keyboard and mouse to the other computer, on both sides.
    Click the mouse once right after pressing F16 (a resting Magic Mouse sleeps).
    Both computers must be on, awake and in the same network, and the devices must not be
@@ -52,8 +52,8 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    Stuck? Plug the device into the Mac with its cable: the Mac pairs it at once.
 
 4. DIAGNOSIS
-   Mac: MB menu > "Copy Diagnosis Report" (both computers).
-   PC:  MB icon > "Copy diagnosis report" (both computers).
+   Mac: MagicBridge menu > "Copy Diagnosis Report" (both computers).
+   PC:  icon > Settings > "Copy diagnosis report" (both computers).
 
 KNOWN LIMITS
    - If a second keyboard is connected, the remapping applies to that one too.

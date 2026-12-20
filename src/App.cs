@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.3.1.0")]
+[assembly: AssemblyVersion("2.4.0.0")]
 
 namespace MagicBridge
 {
@@ -106,6 +106,9 @@ namespace MagicBridge
             if (!hotOk) tray.ShowBalloonTip(4000, "MagicBridge", "F16 is used by another program, so use the tray menu to switch.", ToolTipIcon.Warning);
             if (Config.MacKey.Length == 0) ui.Post(delegate { AskMac(); }, null);
             timer.Interval = 3000; timer.Tick += delegate { Look(); Refresh(); }; timer.Start();
+            EventWaitHandle again = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowSettingsEvent);
+            Thread wait = new Thread(delegate() { while (again.WaitOne()) ui.Post(delegate { ShowSettings(); }, null); }); wait.IsBackground = true; wait.Start();
+            SystemEvents.UserPreferenceChanged += delegate { ui.Post(delegate { tray.Icon = MakeIcon(active); }, null); }; // light or dark taskbar
             SystemEvents.SessionSwitch += OnSession; SystemEvents.PowerModeChanged += OnPower;
         }
 
@@ -257,17 +260,15 @@ namespace MagicBridge
             tray.Text = "MagicBridge: " + (active ? "on" : !s.Enabled ? "off" : "waiting for Apple keyboard");
         }
 
+        // White on a dark taskbar, black on a light one; grey while switched off.
         static Icon MakeIcon(bool on)
         {
+            bool light = false;
+            try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")) light = k != null && 1.Equals(k.GetValue("SystemUsesLightTheme")); }
+            catch (Exception) { }
             using (Bitmap b = new Bitmap(32, 32))
             {
-                using (Graphics g = Graphics.FromImage(b))
-                using (Brush bg = new SolidBrush(on ? Color.FromArgb(30, 110, 220) : Color.Gray))
-                using (Font f = new Font("Segoe UI", 17, FontStyle.Bold, GraphicsUnit.Pixel))
-                {
-                    g.FillRectangle(bg, 1, 5, 30, 22);
-                    g.DrawString("MB", f, Brushes.White, 2, 4);
-                }
+                using (Graphics g = Graphics.FromImage(b)) Glyph.Draw(g, 32, !on ? Color.Gray : light ? Color.Black : Color.White);
                 return Icon.FromHandle(b.GetHicon());
             }
         }
@@ -284,42 +285,33 @@ namespace MagicBridge
         {
             ToolStripItemCollection m = tray.ContextMenuStrip.Items;
             m.Clear();
-            m.Add(Item("Enabled", s.Enabled, Toggle));
-            m.Add(Item("Only when Apple devices are connected", s.OnlyWithAppleKeyboard, delegate { s.OnlyWithAppleKeyboard = !s.OnlyWithAppleKeyboard; Changed(); }));
+            ToolStripMenuItem state = new ToolStripMenuItem(State()); state.Enabled = false; m.Add(state);
             m.Add(new ToolStripSeparator());
-            ToolStripMenuItem c = new ToolStripMenuItem("Cmd key works as");
-            c.DropDownItems.Add(Item("Ctrl, like on a Mac", s.Cmd == CmdMode.Ctrl, delegate { s.Cmd = CmdMode.Ctrl; Changed(); }));
-            c.DropDownItems.Add(Item("Windows key", s.Cmd == CmdMode.Windows, delegate { s.Cmd = CmdMode.Windows; Changed(); }));
-            m.Add(c);
-            m.Add(Item("Control key works as Windows key", s.ControlIsWin, delegate { s.ControlIsWin = !s.ControlIsWin; Changed(); }));
-            ToolStripMenuItem f = new ToolStripMenuItem("Substitute for Fn");
-            f.DropDownItems.Add(Item("Right Cmd", s.Fn == FnKey.RightCommand, delegate { s.Fn = FnKey.RightCommand; Changed(); }));
-            f.DropDownItems.Add(Item("Caps Lock", s.Fn == FnKey.CapsLock, delegate { s.Fn = FnKey.CapsLock; Changed(); }));
-            f.DropDownItems.Add(Item("None", s.Fn == FnKey.None, delegate { s.Fn = FnKey.None; Changed(); }));
-            m.Add(f);
-            m.Add(Item("Top row: media keys first", s.MediaFirst, delegate { s.MediaFirst = !s.MediaFirst; Changed(); }));
-            m.Add(Item("Games (full screen): F1-F12 are normal F-keys", s.GameFKeys, delegate { s.GameFKeys = !s.GameFKeys; Changed(); }));
-            m.Add(Item("Mac arrow shortcuts (Cmd/Option + arrows)", s.TextNavigation, delegate { s.TextNavigation = !s.TextNavigation; Changed(); }));
-            m.Add(Item("German Mac characters (Option+L = @)", s.GermanMacChars, delegate { s.GermanMacChars = !s.GermanMacChars; Changed(); }));
-            m.Add(Item("F1/F2 darken the picture (if the monitor ignores brightness)", s.DimPicture, delegate { s.DimPicture = !s.DimPicture; Native.AlwaysSoftDim = s.DimPicture; if (!s.DimPicture) dimmer.Clear(); Changed(); }));
-            m.Add(Item("Number pad: always numbers, clear = Esc", s.MacNumpad, delegate { s.MacNumpad = !s.MacNumpad; Changed(); }));
-            m.Add(Item("Swap ^ and < keys", s.SwapCaretAngle, delegate { s.SwapCaretAngle = !s.SwapCaretAngle; Changed(); }));
+            ToolStripMenuItem move = Item("Move to Mac", false, delegate { switcher.ToMac(); }); move.ShortcutKeyDisplayString = "F16"; m.Add(move);
             m.Add(new ToolStripSeparator());
-            m.Add(Item("Scroll: hold right mouse button and move", s.RightDragScroll, delegate { s.RightDragScroll = !s.RightDragScroll; Changed(); }));
-            m.Add(Item("Reverse scroll direction", s.ReverseScroll, delegate { s.ReverseScroll = !s.ReverseScroll; Changed(); }));
-            m.Add(new ToolStripSeparator());
-            ToolStripMenuItem b = new ToolStripMenuItem("Switch PC / Mac");
-            b.DropDownItems.Add(Item("Move to Mac   (F16)", false, delegate { switcher.ToMac(); }));
-            b.DropDownItems.Add(Item("Bring to PC", false, delegate { switcher.ToPc(); }));
-            b.DropDownItems.Add(Item("Test connection", false, delegate { switcher.Test(); }));
-            b.DropDownItems.Add(Item("Connect to Mac...", false, AskMac));
-            m.Add(b);
-            m.Add(new ToolStripSeparator());
-            m.Add(Item("Copy diagnosis report", false, ShowReport));
+            m.Add(Item("Settings...", false, ShowSettings));
             m.Add(Item("Check for updates...", false, CheckForUpdates));
-            m.Add(Item("Help", false, delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } }));
-            m.Add(Item("Start with Windows", AutoStart(), delegate { SetAutoStart(!AutoStart()); }));
             m.Add(Item("Quit", false, Quit));
+        }
+
+        string State()
+        {
+            return "MagicBridge: " + (!s.Enabled ? "off (click the icon)" : active ? "on" : "waiting for an Apple keyboard") +
+                (Config.MacKey.Length == 0 ? ", no Mac connected" : switcher.Listening ? ", Mac connected" : ", Mac not reachable");
+        }
+
+        SettingsWindow settings;
+        void ShowSettings()
+        {
+            if (settings != null) { settings.Activate(); return; }
+            settings = new SettingsWindow(s, delegate { Native.AlwaysSoftDim = s.DimPicture; if (!s.DimPicture) dimmer.Clear(); Changed(); },
+                new Action[] { AskMac, delegate { switcher.Test(); }, delegate { switcher.ToPc(); }, ShowReport,
+                    delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } } },
+                AutoStart, SetAutoStart);
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 1000;
+            t.Tick += delegate { settings.MacState.Text = State().Substring(13); }; t.Start(); settings.MacState.Text = State().Substring(13);
+            settings.FormClosed += delegate { t.Dispose(); settings = null; };
+            settings.Show(); settings.Activate();
         }
 
         bool updating;
@@ -414,13 +406,15 @@ namespace MagicBridge
 
     static class Program
     {
+        public const string ShowSettingsEvent = "MagicBridge.ShowSettings";
         [STAThread]
         static void Main()
         {
             bool first;
             using (Mutex m = new Mutex(true, "MagicBridge.SingleInstance", out first))
             {
-                if (!first) { MessageBox.Show("MagicBridge is already running. Look for the MB icon near the clock.", "MagicBridge"); return; }
+                // opened again from the Start menu: the running MagicBridge shows its Settings
+                if (!first) { try { using (EventWaitHandle w = EventWaitHandle.OpenExisting(ShowSettingsEvent)) w.Set(); } catch (Exception) { } return; }
                 Application.EnableVisualStyles();
                 try { Config.TakeOver(Path.Combine(Path.GetDirectoryName(Config.Dir), "KeyBridge"), Config.Dir); }
                 catch (Exception e) { MessageBox.Show("The settings of KeyBridge couldn't be taken over. Restart the PC, then start MagicBridge again.\n\n" + e.Message, "MagicBridge"); return; }

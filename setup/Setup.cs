@@ -16,11 +16,11 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.3.1.0")]
+[assembly: AssemblyVersion("2.4.0.0")]
 
 static class Setup
 {
-    const string Version = "2.3.1", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
+    const string Version = "2.4.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run", Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Dest = Path.Combine(Local, "Programs\\" + App), Self = Application.ExecutablePath;
@@ -162,7 +162,7 @@ static class Setup
         l.Add("Press F16 to move keyboard and mouse to the other computer, then click the mouse once to wake it. Unplug their cables first.");
         string t = "MagicBridge is installed. What's left to do:\n";
         for (int i = 0; i < l.Count; i++) t += "\n" + (i + 1) + ".  " + l[i] + "\n";
-        return t + "\nYou find MagicBridge at the MB icon near the clock. After moving the devices to this PC, wait about 3 minutes before you restart it.";
+        return t + "\nYou find MagicBridge at its icon near the clock: right-click it for the menu and Settings. After moving the devices to this PC, wait about 3 minutes before you restart it.";
     }
 
     static bool ConnectedToMac()

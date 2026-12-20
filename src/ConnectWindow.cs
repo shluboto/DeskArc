@@ -33,7 +33,7 @@ namespace MagicBridge
 
         void Search()
         {
-            text.Text = "Looking for your Mac...\nOpen MagicBridge on the Mac and choose Settings in its MB menu."; list.Items.Clear(); hosts.Clear();
+            text.Text = "Looking for your Mac...\nOpen MagicBridge on the Mac and choose Settings in its menu bar menu."; list.Items.Clear(); hosts.Clear();
             code.Visible = false; list.Visible = true; go.Enabled = again.Enabled = false;
             ThreadPool.QueueUserWorkItem(delegate
             {

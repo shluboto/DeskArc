@@ -44,6 +44,7 @@ Check 'the driver waits for an answer' (-not (Test-Path $driver)); [System.Windo
 Start-Sleep 8; Picture '3-last-page'
 Check 'the app waits for Finish' (-not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
 Press $p; Check 'the app runs after Finish' (Wait-For { Get-Process MagicBridge -ErrorAction SilentlyContinue }); Start-Sleep 6; Picture '4-connect'
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; Start-Process $app; Start-Sleep 4; Picture '5-settings'; Check 'opening it again shows Settings' ((Get-Process MagicBridge).Count -eq 1)
 Check 'starts with Windows' ((Value $run MagicBridge) -eq "`"$app`""); Check 'KeyBridge no longer starts' ($null -eq (Value $run KeyBridge))
 Check 'in the list of apps' ((Value $apps DisplayName) -eq 'MagicBridge'); Check 'in the Start menu' (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MagicBridge.lnk")
 Check 'KeyBridge is gone' (-not (Test-Path "$env:APPDATA\KeyBridge") -and -not (Test-Path "$env:LOCALAPPDATA\KeyBridge"))

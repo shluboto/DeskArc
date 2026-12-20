@@ -3,7 +3,7 @@
 Use an Apple Magic Keyboard and Magic Mouse on Windows 11 as if they belonged there, and move both between a PC and a Mac
 with one key: **F16**. No subscription and no extra hardware.
 
-Look for the **MB** icon: near the clock on Windows, in the menu bar on the Mac.
+Look for its icon, two screens joined by an arc: near the clock on Windows, in the menu bar on the Mac.
 
 ## What it does
 
@@ -12,7 +12,7 @@ Look for the **MB** icon: near the clock on Windows, in the menu bar on the Mac.
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
 - **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 15 seconds.
 
-The full list of keys and settings is in [Help.txt](setup/Help.txt), which the MB menu on the PC also opens.
+The full list of keys and settings is in [Help.txt](setup/Help.txt), which Settings on the PC also opens.
 
 ## Status
 
@@ -34,7 +34,7 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
 ## Download
 
 [The newest release](https://github.com/shluboto/MagicBridge/releases/latest) has `MagicBridge-Setup.exe` for the PC and
-`MagicBridge.dmg` for the Mac. After that, **Check for Updates** in the MB menu on each computer is enough.
+`MagicBridge.dmg` for the Mac. After that, **Check for Updates** in the MagicBridge menu on each computer is enough.
 
 ## Build
 
@@ -56,7 +56,7 @@ devices. GitHub runs it for every change, then installs, updates and removes the
 2. **Mac:** open `MagicBridge.dmg`, drag MagicBridge to Applications and open it there. macOS refuses it the first time: allow it
    under System Settings > Privacy & Security > Open Anyway. A welcome window shows the next steps; then choose your
    keyboard and mouse in the Settings window.
-3. **Connect them:** leave the Settings window open. On the PC, choose MB icon > Switch PC / Mac > Connect to Mac. Both
+3. **Connect them:** leave the Settings window open. On the PC, choose Settings > Connect to Mac in the MagicBridge menu. Both
    computers show the same code: click Allow on the Mac.
 
 KeyBridge is the name this app had before. Both installers replace it and keep your settings. Update both computers, because

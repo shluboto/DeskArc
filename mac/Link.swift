@@ -105,7 +105,7 @@ final class LinkServer {
 
     private func pair(_ w: Wire, _ first: Data, _ f: [String]) throws {
         lock.lock(); let free = open && !asking; if free { asking = true }; lock.unlock()
-        guard free else { return try w.write(Data("no\nopen Settings in the MB menu on the Mac first".utf8)) }
+        guard free else { return try w.write(Data("no\nopen Settings in the MagicBridge menu on the Mac first".utf8)) }
         defer { lock.lock(); asking = false; lock.unlock() }
         guard let n = Data(base64Encoded: f[2]), n.count == 256, let e = Data(base64Encoded: f[3]), let promise = Data(base64Encoded: f[4]) else { throw Broken() }
         let k = random(32)

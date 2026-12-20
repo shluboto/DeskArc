@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the MB menu in the menu bar, the F16 key and the windows.
+// MagicBridge for Mac - the menu in the menu bar, the F16 key and the windows.
 import AppKit
 import Carbon
 import CoreBluetooth
@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     // ---- menu ----
     private func buildMenu() {
-        item.button?.title = "MB"
+        item.button?.image = Glyph.menuBar; item.button?.imagePosition = .imageLeading
         let m = NSMenu(); m.delegate = self; m.autoenablesItems = false; state.isEnabled = false
         m.addItem(state); m.addItem(.separator())
         for (t, a) in [("Move Keyboard and Mouse to the PC  (F16)", #selector(move)), ("", nil), ("Settings…", #selector(openSettings)), ("Copy Diagnosis Report", #selector(report)),
@@ -61,11 +61,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func showLog() { bridge.log("log opened"); NSWorkspace.shared.open(bridge.logFile) }
     @objc func quit() { NSApp.terminate(nil) }
     @objc func report() {
-        item.button?.title = "MB…"
+        item.button?.title = "…"
         DispatchQueue.global().async {
             let t = self.bridge.report()
             DispatchQueue.main.async {
-                self.item.button?.title = "MB"
+                self.item.button?.title = ""
                 NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string)
                 self.notify("The diagnosis report of both computers is copied. Paste it with cmd+V.")
             }
