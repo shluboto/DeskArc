@@ -1,5 +1,5 @@
 // MagicBridge - moves the Bluetooth keyboard and mouse between this PC and a Mac. EXPERIMENTAL.
-// The PC opens an SSH connection to the Mac, so no port is opened on the PC.
+// The PC opens the connection to the Mac (Link.cs), so no port is opened on the PC.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -120,7 +120,7 @@ namespace MagicBridge
     public class Switcher
     {
         readonly Action<string, bool> notify; readonly Action released;
-        volatile string mac = ""; volatile Process listener; int busy;
+        volatile string mac = ""; volatile byte[] key = new byte[0]; volatile Link listener; int busy;
 
         public Switcher(Action<string, bool> notify, Action released)
         {
@@ -128,21 +128,16 @@ namespace MagicBridge
             Thread t = new Thread(ListenLoop); t.IsBackground = true; t.Start();
         }
 
-        public Action<string> MacMoved; // called with the new login when the Mac was found at another address
+        public Action<string> MacMoved; // called with the new address when the Mac was found at another address
 
-        public static bool ValidLogin(string s) { return Regex.IsMatch(s, @"^[A-Za-z0-9_.][A-Za-z0-9_.-]*@[A-Za-z0-9][A-Za-z0-9.-]*$"); }
-
-        public void SetMac(string login) { SetMac(login, false); }
-
-        // fresh = just connected with "Connect to Mac...": remember this Mac's identity anew.
-        public void SetMac(string login, bool fresh)
+        // mac = its address, key = the secret both computers got when they were connected.
+        public void SetMac(string address, byte[] secret)
         {
-            mac = ValidLogin(login) ? login : "";
-            if (mac != "" && (fresh || !Pinned)) Pin(mac.Substring(mac.IndexOf('@') + 1));
-            Process p = listener; if (p != null) try { p.Kill(); } catch (Exception) { }
+            key = secret; mac = secret.Length == 32 ? address : "";
+            Link l = listener; if (l != null) l.Dispose();
         }
 
-        public void Stop() { SetMac(""); }
+        public void Stop() { SetMac("", new byte[0]); }
         public bool Busy { get { return busy == 1; } }
 
         public static void Log(string s)
@@ -151,35 +146,8 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        static Process Ssh(string login, string cmd) { return Ssh(login, cmd, false); }
-
-        static Process Ssh(string login, string cmd, bool input)
-        {
-            string exe = Path.Combine(Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows", "System32\\OpenSSH\\ssh.exe");
-            ProcessStartInfo s = new ProcessStartInfo(exe,
-                (input ? "" : "-n ") + "-o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 -o ServerAliveCountMax=2 "
-                + (Pinned ? "-o HostKeyAlias=" + Alias + " -o UserKnownHostsFile=\"" + KnownHosts + "\" -o StrictHostKeyChecking=yes " : "-o StrictHostKeyChecking=accept-new ")
-                + "-i \"" + Config.KeyFile + "\" " + login + " " + cmd);
-            s.UseShellExecute = false; s.CreateNoWindow = true; s.RedirectStandardOutput = true; s.RedirectStandardInput = input;
-            return Process.Start(s);
-        }
-
-        // Sends text to the Mac (used for the PC part of the diagnosis report).
-        static void Send(string login, string cmd, string text)
-        {
-            try
-            {
-                using (Process p = Ssh(login, cmd, true))
-                {
-                    p.StandardInput.Write(text.Replace("\r\n", "\n")); p.StandardInput.Close();
-                    if (!p.WaitForExit(15000)) p.Kill();
-                }
-            }
-            catch (Exception e) { Log("send report: " + e.Message); }
-        }
-
         // ---- diagnosis report ----
-        public const string Version = "1.1.0";
+        public const string Version = "2.0.0";
 
         static string Tail(string file, int n)
         {
@@ -209,9 +177,7 @@ namespace MagicBridge
                 using (RegistryKey s = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\applewirelessmouse"))
                     r.Append(s == null ? "NOT installed" : "installed");
                 r.Append(", file " + (File.Exists(Path.Combine(Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows", "System32\\drivers\\applewirelessmouse.sys")) ? "present" : "MISSING"));
-                ProcessStartInfo q = new ProcessStartInfo("schtasks.exe", "/query /tn \"MagicBridge mouse repair\"");
-                q.UseShellExecute = false; q.CreateNoWindow = true; q.RedirectStandardOutput = true;
-                using (Process p = Process.Start(q)) { p.StandardOutput.ReadToEnd(); p.WaitForExit(5000); r.Append(", repair task " + (p.ExitCode == 0 ? "present" : "MISSING")); }
+                r.Append(", repair task " + (ScrollTask.Exists() ? "present" : "MISSING"));
                 using (RegistryKey bt = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Enum\\BTHENUM"))
                     if (bt != null)
                         foreach (string dev in bt.GetSubKeyNames())
@@ -242,9 +208,8 @@ namespace MagicBridge
             string m = mac;
             r.Append("===== MagicBridge PC " + Version + ", " + DateTime.Now.ToString("s") + "\n");
             r.Append("Windows: " + Windows() + "\n");
-            try { r.Append("settings: " + string.Join(" ", File.ReadAllLines(Path.Combine(Config.Dir, "settings.ini"))) + "\n"); } catch (Exception) { }
-            int ssh = 0; foreach (Process p in Process.GetProcessesByName("ssh")) { ssh++; p.Dispose(); }
-            r.Append("Mac: " + (m == "" ? "(not connected)" : m) + ", identity saved: " + Pinned + ", listening: " + (listener != null) + ", ssh processes: " + ssh + ", busy: " + Busy + "\n");
+            try { r.Append("settings: " + string.Join(" ", Array.FindAll(File.ReadAllLines(Path.Combine(Config.Dir, "settings.ini")), delegate(string x) { return !x.StartsWith("MacKey"); })) + "\n"); } catch (Exception) { }
+            r.Append("Mac: " + (m == "" ? "(not connected)" : m) + ", listening: " + (listener != null) + ", busy: " + Busy + "\n");
             List<string> apple = new List<string>();
             foreach (RawDevice d in Native.AppleDevices()) apple.Add(Native.ShortId(d.Name) + (d.Type == 0 ? " mouse" : d.Type == 1 ? " keyboard" : " other"));
             r.Append("Apple input devices on this PC: " + (apple.Count == 0 ? "none" : string.Join(", ", apple.ToArray())) + "\n");
@@ -264,55 +229,40 @@ namespace MagicBridge
         public void PushReport(string text)
         {
             string m = mac;
-            if (m != "") Send(m, "pcreport manual", text);
+            if (m != "") Run(m, "pcreport manual\n" + text, 15);
         }
 
         // ---- finding the Mac again when its address changes ----
-        // The Mac's SSH host key is kept under a fixed name, so a computer at another address only counts
-        // as "the Mac" if it proves it holds that key (and accepts MagicBridge's own key).
-        const string Alias = "magicbridge-mac";
-        static string KnownHosts { get { return Path.Combine(Config.Dir, "known_hosts"); } }
-        static bool Pinned { get { try { return new FileInfo(KnownHosts).Length > 0; } catch (Exception) { return false; } } }
-
-        static void Pin(string host)
-        {
-            try
-            {
-                string user = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh\\known_hosts");
-                if (!File.Exists(user)) return;
-                string exe = Path.Combine(Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows", "System32\\OpenSSH\\ssh-keygen.exe");
-                ProcessStartInfo s = new ProcessStartInfo(exe, "-F " + host + " -f \"" + user + "\"");
-                s.UseShellExecute = false; s.CreateNoWindow = true; s.RedirectStandardOutput = true;
-                List<string> keys = new List<string>();
-                using (Process p = Process.Start(s))
-                {
-                    string line;
-                    while ((line = p.StandardOutput.ReadLine()) != null)
-                    {
-                        line = line.Trim(); int sp = line.IndexOf(' ');
-                        if (line.StartsWith("#") || sp < 0) continue;
-                        keys.Add(Alias + line.Substring(sp));
-                    }
-                    p.WaitForExit(5000);
-                }
-                if (keys.Count > 0) { File.WriteAllLines(KnownHosts, keys.ToArray()); Log("Mac identity saved (" + keys.Count + " key(s) from " + host + ")"); }
-            }
-            catch (Exception e) { Log("pin: " + e.Message); }
-        }
-
+        // Another computer only counts as "the Mac" if it proves that it knows the key.
         static readonly object findGate = new object();
         static DateTime lastFind = DateTime.MinValue;
 
-        // Looks for the Mac in the local network (the PC's own /24 networks). Returns the new login or null.
-        string Find(string login)
+        // Looks for the Mac in the local network (the PC's own /24 networks). Returns the new address or null.
+        string Find(string old)
         {
             lock (findGate)
             {
-                if (!Pinned || (DateTime.Now - lastFind).TotalSeconds < 30) return null;
+                if ((DateTime.Now - lastFind).TotalSeconds < 30) return null;
                 lastFind = DateTime.Now;
             }
-            string user = login.Substring(0, login.IndexOf('@'));
             Log("looking for the Mac in the network...");
+            string[] found = Scan();
+            Log("computers with MagicBridge's port: " + string.Join(", ", found));
+            foreach (string ip in found)
+            {
+                if (ip == old || Run(ip, "status", 10) == "") continue;
+                Log("Mac found at " + ip);
+                mac = ip;
+                if (MacMoved != null) MacMoved(ip);
+                return ip;
+            }
+            Log("Mac not found at another address");
+            return null;
+        }
+
+        // Addresses in the PC's own /24 networks where MagicBridge's port is open.
+        public static string[] Scan()
+        {
             List<string> open = new List<string>();
             List<Socket> socks = new List<Socket>();
             try
@@ -333,7 +283,7 @@ namespace MagicBridge
                             socks.Add(s);
                             try
                             {
-                                s.BeginConnect(new IPEndPoint(ip, 22), delegate(IAsyncResult ar)
+                                s.BeginConnect(new IPEndPoint(ip, Link.Port), delegate(IAsyncResult ar)
                                 {
                                     try { ((Socket)ar.AsyncState).EndConnect(ar); lock (open) open.Add(ip.ToString()); } catch (Exception) { }
                                 }, s);
@@ -345,55 +295,40 @@ namespace MagicBridge
                 Thread.Sleep(1500);
             }
             finally { foreach (Socket s in socks) try { s.Close(); } catch (Exception) { } }
-            string[] found; lock (open) found = open.ToArray();
-            Log("computers with SSH: " + string.Join(", ", found));
-            foreach (string ip in found)
-            {
-                string l = user + "@" + ip;
-                if (l == login) continue;
-                if (Run(l, "status", 10) != "")
-                {
-                    Log("Mac found at " + ip);
-                    mac = l;
-                    if (MacMoved != null) MacMoved(l);
-                    return l;
-                }
-            }
-            Log("Mac not found");
-            return null;
+            lock (open) return open.ToArray();
         }
 
-        // Makes sure the Mac answers, looking for it if it moved. Returns the login to use.
-        string Reach(string login)
+        // Makes sure the Mac answers, looking for it if it moved. Returns the address to use.
+        string Reach(string address)
         {
-            if (Run(login, "status", 12) != "") return login;
-            string l = Find(login);
+            if (Run(address, "status", 12) != "") return address;
+            string l = Find(address);
             if (l != null) notify("Found the Mac at its new address.", false);
-            return l ?? login;
+            return l ?? address;
         }
 
-        static string Run(string login, string cmd, int seconds)
+        string Run(string address, string cmd, int seconds)
         {
+            string name = cmd.Split('\n')[0];
             try
             {
-                using (Process p = Ssh(login, cmd))
+                using (Link l = Link.Open(address, key, cmd, seconds * 1000))
+                using (new Timer(delegate { l.Dispose(); }, null, seconds * 1000, Timeout.Infinite))
                 {
-                    string text = "";
-                    Thread r = new Thread(delegate() { try { text = p.StandardOutput.ReadToEnd(); } catch (Exception) { } });
-                    r.IsBackground = true; r.Start();
-                    if (!p.WaitForExit(seconds * 1000)) { p.Kill(); Log(cmd + ": no answer in time"); return ""; }
-                    r.Join(2000);
-                    Log(cmd + " -> " + text.Trim().Replace("\n", " | "));
-                    return text.Trim();
+                    StringBuilder b = new StringBuilder(); string part;
+                    while ((part = l.Next()) != null) b.Append(part).Append('\n');
+                    string text = b.ToString().Trim();
+                    if (name != "maclog" && !name.StartsWith("pcreport")) Log(name + " -> " + text.Replace("\n", " | "));
+                    return text;
                 }
             }
-            catch (Exception e) { Log(cmd + ": " + e.Message); return ""; }
+            catch (Exception e) { Log(name + ": " + e.Message); return ""; }
         }
 
-        static List<ulong> Devices(string login)
+        List<ulong> Devices(string address)
         {
             List<ulong> l = new List<ulong>();
-            foreach (Match m in Regex.Matches(Run(login, "devices", 12), @"\b((?:[0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2})\b([^\r\n]*)"))
+            foreach (Match m in Regex.Matches(Run(address, "devices", 12), @"\b((?:[0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2})\b([^\r\n]*)"))
             {
                 ulong a = Bluetooth.Parse(m.Groups[1].Value);
                 l.Add(a);
@@ -404,12 +339,12 @@ namespace MagicBridge
 
         void Start(Action<string> job)
         {
-            string login = mac;
-            if (login == "") { notify("Set up the Mac connection first (tray menu).", true); return; }
+            string address = mac;
+            if (address == "") { notify("Set up the Mac connection first (tray menu).", true); return; }
             if (Interlocked.Exchange(ref busy, 1) == 1) return;
             Thread t = new Thread(delegate()
             {
-                try { job(login); }
+                try { job(address); }
                 catch (Exception e) { Log(e.ToString()); notify("Switching failed: " + e.Message, true); }
                 finally { Interlocked.Exchange(ref busy, 0); }
             });
@@ -423,7 +358,7 @@ namespace MagicBridge
                 m = Reach(m);
                 string s = Run(m, "status", 12);
                 bool ok = s.Contains("READY");
-                notify(ok ? "Mac is reachable. " + Devices(m).Count + " device(s) set up." : "Mac not ready: " + (s == "" ? "no SSH connection" : s), !ok);
+                notify(ok ? "Mac is reachable. " + Devices(m).Count + " device(s) set up." : "Mac not ready: " + (s == "" ? "no connection" : s), !ok);
             });
         }
 
@@ -496,43 +431,45 @@ namespace MagicBridge
             int fails = 0;
             while (true)
             {
-                string login = mac;
+                string address = mac;
                 DateTime began = DateTime.Now;
-                if (login != "")
+                if (address != "")
                     try
                     {
-                        if (fails >= 3) { fails = 0; Find(login); login = mac; } // the Mac may have a new address
-                        using (Process p = Ssh(login, "listen"))
+                        if (fails >= 3) { fails = 0; Find(address); address = mac; } // the Mac may have a new address
+                        // the Mac sends a sign of life every few seconds
+                        using (Link l = Link.Open(address, key, "listen", 20000))
                         {
-                            listener = p;
-                            string line;
-                            while ((line = p.StandardOutput.ReadLine()) != null)
+                            listener = l;
+                            string req;
+                            while ((req = l.Next()) != null)
                             {
-                                string req = line.Trim();
                                 if (Regex.IsMatch(req, @"^REPORT r[0-9-]+$"))
                                 {
-                                    string id = req.Substring(7), l2 = login;
-                                    ThreadPool.QueueUserWorkItem(delegate { Send(l2, "pcreport " + id, Report(false)); });
+                                    string id = req.Substring(7), a2 = address;
+                                    ThreadPool.QueueUserWorkItem(delegate { Run(a2, "pcreport " + id + "\n" + Report(false), 15); });
                                 }
-                                else if (req == "TAKE")
-                                    Start(delegate(string m)
-                                    {
-                                        List<ulong> d = Devices(m);
-                                        if (d.Count == 0) { Run(m, "fail", 12); return; }
-                                        // The Mac had them until now, so a pairing left on this PC is out of date.
-                                        foreach (ulong a in d) if (!Bluetooth.Connected(a)) Log("drop old pairing " + a.ToString("X12") + ": " + Bluetooth.Release(a));
-                                        List<ulong> failed = GrabAll(d);
-                                        foreach (ulong a in failed) Bluetooth.Release(a);
-                                        Run(m, failed.Count == 0 ? "ok" : "fail " + Join(failed), 12);
-                                    });
+                                else if (req == "TAKE") Start(Take);
                             }
                         }
                     }
-                    catch (Exception e) { Log("listen: " + e.Message); }
+                    catch (Exception e) { if (fails == 0) Log("listen: " + e.Message); }
                     finally { listener = null; }
-                if (login != "") fails = (DateTime.Now - began).TotalSeconds < 15 ? fails + 1 : 0;
-                Thread.Sleep(5000);
+                if (address != "") fails = (DateTime.Now - began).TotalSeconds < 15 ? fails + 1 : 0;
+                Thread.Sleep(address == "" ? 1000 : 5000);
             }
+        }
+
+        // The Mac has released its devices.
+        void Take(string m)
+        {
+            List<ulong> d = Devices(m);
+            if (d.Count == 0) { Run(m, "fail", 12); return; }
+            // The Mac had them until now, so a pairing left on this PC is out of date.
+            foreach (ulong a in d) if (!Bluetooth.Connected(a)) Log("drop old pairing " + a.ToString("X12") + ": " + Bluetooth.Release(a));
+            List<ulong> failed = GrabAll(d);
+            foreach (ulong a in failed) Bluetooth.Release(a);
+            Run(m, failed.Count == 0 ? "ok" : "fail " + Join(failed), 12);
         }
     }
 }

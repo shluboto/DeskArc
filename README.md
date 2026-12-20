@@ -12,7 +12,7 @@ Look for the **MB** icon: near the clock on Windows, in the menu bar on the Mac.
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
 - **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 15 seconds.
 
-The full list of keys and settings is in [README.txt](README.txt), which is also installed with the app.
+The full list of keys and settings is in [Help.txt](setup/Help.txt), which the MB menu on the PC also opens.
 
 ## Status
 
@@ -24,8 +24,8 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
 - **Scroll driver:** setup downloads Apple's unmodified `applewirelessmouse.sys` from
   [magic-mouse-v3-windows-fix](https://github.com/LesleyMurfin/magic-mouse-v3-windows-fix), checks its SHA256 and installs it
   with admin rights. The file is not part of this repository.
-- **Remote Login:** the PC reaches the Mac over SSH, so the Mac installer switches on Remote Login for your user. The PC's
-  key may only run MagicBridge's script.
+- **Network:** the Mac app listens on port 48216 in your network. Only a PC you have allowed can use it, and the connection is
+  encrypted.
 - **Private API:** the Mac part unpairs devices with a private macOS call, which a macOS update could break.
 - **Not signed:** Windows and macOS each warn you when you first open the installers.
 
@@ -39,20 +39,18 @@ setup/build.sh        # dist/MagicBridge-Setup.exe
 mac/build.sh          # dist/MagicBridge.dmg
 ```
 
-The Mac installer compiles its menu bar app on the Mac it runs on, so that Mac needs Xcode or Apple's command line tools.
+`tests/run.sh` tests the connection and switching code of both apps against each other, without real devices.
 
 ## Install
 
-1. **PC:** pair the Magic Mouse with the PC, run `MagicBridge-Setup.exe` and click Install.
-2. **Mac:** open `MagicBridge.dmg` and double-click "Install MagicBridge". macOS refuses it the first time: allow it under
-   System Settings > Privacy & Security > Open Anyway.
-3. **Connect them:** the Mac installer ends by showing a line like `anna@192.168.1.20`. On the PC, choose MB icon >
-   Switch PC / Mac > Connect to Mac..., enter that line and type the Mac password once.
+1. **PC:** open `MagicBridge-Setup.exe` and click Install. Restart the PC once, so that scrolling works.
+2. **Mac:** open `MagicBridge.dmg`, drag MagicBridge to Applications and open it there. macOS refuses it the first time: allow it
+   under System Settings > Privacy & Security > Open Anyway. Then choose your keyboard and mouse in the Settings window.
+3. **Connect them:** leave the Settings window open. On the PC, choose MB icon > Switch PC / Mac > Connect to Mac. Both
+   computers show the same code: click Allow on the Mac.
 
-### Coming from KeyBridge
-
-KeyBridge is the name this app had before. Run both new installers once, in any order: they take over your settings, devices
-and the connection between the computers, and remove the old app. macOS asks again whether the app may use Bluetooth.
+KeyBridge is the name this app had before. Both installers replace it and keep your settings. Update both computers, because
+the old and the new version can't talk to each other.
 
 ## Switching
 
@@ -67,11 +65,10 @@ disconnects the mouse for a moment: click it once more.
 | Part | Where |
 | --- | --- |
 | Windows tray app: keys, scrolling, brightness, pairing | [src/](src/) |
-| Windows installer | [setup/](setup/) |
-| Scroll driver setup, connecting to the Mac, uninstall | [tools/](tools/) |
-| Mac installer, switching script and menu bar app | [mac/](mac/) |
+| Windows installer and scroll driver setup | [setup/](setup/) |
+| Mac app | [mac/](mac/) |
 
-The PC keeps an SSH connection to the Mac open, so no port is opened on the PC. The computer that has the devices unpairs
+The PC keeps an encrypted connection to the Mac open, so no port is opened on the PC. The computer that has the devices unpairs
 them and the other one pairs them. If that fails, the first one takes them back.
 
 Not affiliated with or endorsed by Apple or Microsoft.

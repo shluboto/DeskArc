@@ -1,0 +1,39 @@
+// MagicBridge - the scheduled task that repairs the scroll driver setting with admin rights. Uses Windows' Task Scheduler
+// interface; shared by the app and the installer.
+using System;
+using System.Reflection;
+
+namespace MagicBridge
+{
+    public static class ScrollTask
+    {
+        public const string Name = "MagicBridge mouse repair";
+
+        static object Call(object o, string name, params object[] args)
+        {
+            try { return o.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, o, args); }
+            catch (TargetInvocationException e) { throw e.InnerException ?? e; }
+        }
+
+        static object Folder()
+        {
+            object s = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service", true));
+            Call(s, "Connect"); return Call(s, "GetFolder", "\\");
+        }
+
+        public static bool Exists() { try { return Call(Folder(), "GetTask", Name) != null; } catch (Exception) { return false; } }
+        public static void Run() { Call(Call(Folder(), "GetTask", Name), "Run", new object[] { null }); }
+        public static void Delete(string name) { try { Call(Folder(), "DeleteTask", name, 0); } catch (Exception) { } }
+
+        // Runs as SYSTEM. Signed-in users may start the task but not change it.
+        public static void Create(string exe, string args)
+        {
+            string xml = "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
+                "<Principals><Principal id=\"A\"><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
+                "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>" +
+                "<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT2M</ExecutionTimeLimit></Settings>" +
+                "<Actions Context=\"A\"><Exec><Command>" + System.Security.SecurityElement.Escape(exe) + "</Command><Arguments>" + args + "</Arguments></Exec></Actions></Task>";
+            Call(Folder(), "RegisterTask", Name, xml, 6, "SYSTEM", null, 5, "D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;AU)");
+        }
+    }
+}

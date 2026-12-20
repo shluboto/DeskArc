@@ -5,10 +5,10 @@ set -e
 cd "$(dirname "$0")/.."
 out=${1:-dist/MagicBridge-Setup.exe}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-opts=(-langversion:5 -sdk:4.5 -optimize -target:winexe -r:System.Windows.Forms.dll -r:System.Drawing.dll)
-mcs "${opts[@]}" -r:System.Management.dll -out:"$tmp/MagicBridge.exe" src/*.cs
-res=(-resource:"$tmp/MagicBridge.exe",MagicBridge.exe)
-for f in tools/driver.ps1 tools/prep.ps1 tools/connect-mac.cmd tools/Uninstall.cmd README.txt; do res+=(-resource:"$f","${f##*/}"); done
-mcs "${opts[@]}" "${res[@]}" -out:"$tmp/MagicBridge-Setup.exe" setup/Setup.cs
+opts=(-langversion:5 -sdk:4.5 -optimize -target:winexe -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Management.dll)
+[ -f assets/MagicBridge.ico ] && opts+=(-win32icon:assets/MagicBridge.ico)
+mcs "${opts[@]}" -r:System.Security.dll -out:"$tmp/MagicBridge.exe" src/*.cs
+mcs "${opts[@]}" -resource:"$tmp/MagicBridge.exe",MagicBridge.exe -resource:setup/Help.txt,Help.txt \
+  -out:"$tmp/MagicBridge-Setup.exe" setup/*.cs src/ScrollTask.cs
 mkdir -p "$(dirname "$out")"; cp "$tmp/MagicBridge-Setup.exe" "$out"
 echo "built $out"

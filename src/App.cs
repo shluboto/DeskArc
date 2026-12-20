@@ -5,33 +5,30 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
 
 namespace MagicBridge
 {
     public static class Config
     {
         public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagicBridge");
-        public static string KeyFile { get { return Path.Combine(Dir, "id_magicbridge"); } }
-        public static string Mac = "";
+        public static string Mac = "";                // the Mac's address
+        public static byte[] MacKey = new byte[0];    // the secret shared with the Mac, encrypted for this Windows user on disk
 
-        // Takes over the settings, SSH key and Mac identity of KeyBridge, the name this app had before.
+        // Takes over the settings of KeyBridge, the name this app had before. The Mac has to be connected again.
         public static void TakeOver(string old, string dir)
         {
             if (!Directory.Exists(old) || Directory.Exists(dir)) return;
-            Directory.Move(old, dir);
-            foreach (string end in new string[] { "", ".pub" })
-            {
-                string k = Path.Combine(dir, "id_keybridge" + end);
-                if (File.Exists(k)) File.Move(k, Path.Combine(dir, "id_magicbridge" + end));
-            }
-            string hosts = Path.Combine(dir, "known_hosts");
-            if (File.Exists(hosts)) File.WriteAllText(hosts, File.ReadAllText(hosts).Replace("keybridge-mac ", "magicbridge-mac "));
+            Directory.CreateDirectory(dir);
+            foreach (string n in new string[] { "settings.ini", "switch.log", "brightness.log" })
+                if (File.Exists(Path.Combine(old, n))) File.Copy(Path.Combine(old, n), Path.Combine(dir, n));
+            Directory.Delete(old, true);
         }
 
         public static Settings Load()
@@ -44,7 +41,8 @@ namespace MagicBridge
             {
                 int i = line.IndexOf('='); if (i < 1) continue;
                 string k = line.Substring(0, i), v = line.Substring(i + 1);
-                if (k == "Mac") { Mac = v; continue; }
+                if (k == "Mac") { if (v.IndexOf('@') < 0) Mac = v; continue; }
+                if (k == "MacKey") { try { MacKey = ProtectedData.Unprotect(Convert.FromBase64String(v), null, DataProtectionScope.CurrentUser); } catch (Exception) { } continue; }
                 FieldInfo p = typeof(Settings).GetField(k);
                 if (p == null) continue;
                 try { p.SetValue(s, p.FieldType.IsEnum ? Enum.Parse(p.FieldType, v) : Convert.ChangeType(v, p.FieldType)); } catch (Exception) { }
@@ -57,6 +55,7 @@ namespace MagicBridge
             List<string> l = new List<string>();
             foreach (FieldInfo p in typeof(Settings).GetFields()) l.Add(p.Name + "=" + p.GetValue(s));
             l.Add("Mac=" + Mac);
+            if (MacKey.Length > 0) l.Add("MacKey=" + Convert.ToBase64String(ProtectedData.Protect(MacKey, null, DataProtectionScope.CurrentUser)));
             File.WriteAllLines(Path.Combine(Dir, "settings.ini"), l.ToArray());
         }
     }
@@ -146,12 +145,13 @@ namespace MagicBridge
             switcher.MacMoved = delegate(string l) { ui.Post(delegate { Config.Mac = l; Config.Save(s); }, null); };
             Bluetooth.KeyboardCode = s.KeyboardCode;
             Bluetooth.ShowCode = delegate(string code) { ui.Post(delegate { ShowCode(code); }, null); };
-            switcher.SetMac(Config.Mac);
+            switcher.SetMac(Config.Mac, Config.MacKey);
             hot.Pressed = switcher.ToMac;
             bool hotOk = Native.RegisterHotKey(hot.Handle, 2, 0x4000, 0x7F); // F16, no repeat
             hotOk |= Native.RegisterHotKey(hot.Handle, 1, 0x400B, 'K'); // backup: Win+Ctrl+Alt+K = control+option+cmd+K
             InstallHook(); Refresh(); tray.Visible = true;
             if (!hotOk) tray.ShowBalloonTip(4000, "MagicBridge", "F16 is used by another program, so use the tray menu to switch.", ToolTipIcon.Warning);
+            if (Config.MacKey.Length == 0) ui.Post(delegate { AskMac(); }, null);
             timer.Interval = 3000; timer.Tick += delegate { Look(); Refresh(); }; timer.Start();
             SystemEvents.SessionSwitch += OnSession; SystemEvents.PowerModeChanged += OnPower;
         }
@@ -194,7 +194,7 @@ namespace MagicBridge
         }
 
         // After the mouse is paired again (e.g. back from the Mac), Windows forgets the scroll driver
-        // setting. A scheduled task set up by Install.cmd puts it back; it runs only when needed.
+        // setting. A scheduled task set up by the installer puts it back; it runs only when needed.
         DateTime lastRepair = DateTime.MinValue; int repairs;
         void RepairScroll()
         {
@@ -205,9 +205,7 @@ namespace MagicBridge
             lastRepair = DateTime.Now; repairs++;
             try
             {
-                System.Diagnostics.ProcessStartInfo p = new System.Diagnostics.ProcessStartInfo("schtasks.exe", "/run /tn \"MagicBridge mouse repair\"");
-                p.UseShellExecute = false; p.CreateNoWindow = true;
-                System.Diagnostics.Process.Start(p);
+                ScrollTask.Run();
                 Switcher.Log("scroll driver setting missing, repair started");
                 WatchRepair(addr);
             }
@@ -367,7 +365,7 @@ namespace MagicBridge
             m.Add(new ToolStripSeparator());
             m.Add(Item("Diagnosis report (copy for Claude)", false, ShowReport));
             m.Add(Item("Key and mouse test...", false, ShowDiag));
-            m.Add(Item("Install update from Downloads", false, UpdateFromDownloads));
+            m.Add(Item("Help", false, delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } }));
             m.Add(Item("Start with Windows", AutoStart(), delegate { SetAutoStart(!AutoStart()); }));
             m.Add(Item("Quit", false, Quit));
         }
@@ -388,37 +386,17 @@ namespace MagicBridge
             f.Show();
         }
 
+        Form connect;
         void AskMac()
         {
-            using (Form d = new Form())
+            if (connect != null) { connect.Activate(); return; }
+            connect = new ConnectWindow(delegate(string address, byte[] key)
             {
-                d.Text = "MagicBridge - Connect to Mac"; d.ClientSize = new Size(400, 120); d.StartPosition = FormStartPosition.CenterScreen;
-                d.FormBorderStyle = FormBorderStyle.FixedDialog; d.MaximizeBox = d.MinimizeBox = false;
-                Label l = new Label(); l.Text = "The line the Mac installer showed, e.g. anna@Annas-Mac.local"; l.SetBounds(12, 12, 376, 20);
-                TextBox t = new TextBox(); t.Text = Config.Mac; t.SetBounds(12, 40, 376, 24);
-                Button ok = new Button(); ok.Text = "OK"; ok.DialogResult = DialogResult.OK; ok.SetBounds(308, 80, 80, 28);
-                d.Controls.AddRange(new Control[] { l, t, ok }); d.AcceptButton = ok;
-                if (d.ShowDialog() != DialogResult.OK) return;
-                string v = t.Text.Trim();
-                if (v != "" && !Switcher.ValidLogin(v)) { MessageBox.Show("Please use the form name@address.", "MagicBridge"); return; }
-                if (v == "") { Config.Mac = ""; Config.Save(s); switcher.SetMac(""); return; }
-                string cmd = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "connect-mac.cmd");
-                if (!File.Exists(cmd)) { MessageBox.Show("connect-mac.cmd is missing. Run MagicBridge-Setup.exe again.", "MagicBridge"); return; }
-                ThreadPool.QueueUserWorkItem(delegate
-                {
-                    int code = -1;
-                    try
-                    {
-                        using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(cmd, v)) { p.WaitForExit(); code = p.ExitCode; }
-                    }
-                    catch (Exception) { }
-                    ui.Post(delegate
-                    {
-                        if (code != 0) { tray.ShowBalloonTip(5000, "MagicBridge", "Connecting to the Mac didn't work. Nothing was changed.", ToolTipIcon.Warning); return; }
-                        Config.Mac = v; Config.Save(s); switcher.SetMac(v, true); switcher.Test();
-                    }, null);
-                });
-            }
+                Config.Mac = address; Config.MacKey = key; Config.Save(s); switcher.SetMac(address, key);
+                tray.ShowBalloonTip(4000, "MagicBridge", "Connected to the Mac. F16 now moves keyboard and mouse.", ToolTipIcon.Info);
+            });
+            connect.FormClosed += delegate { connect = null; };
+            connect.Show();
         }
 
         void ShowReport()
@@ -442,29 +420,6 @@ namespace MagicBridge
                     f.Show(); f.Activate();
                 }, null);
             });
-        }
-
-        // Runs the newest MagicBridge-Setup*.exe from Downloads in update mode.
-        void UpdateFromDownloads()
-        {
-            string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            FileInfo newest = null;
-            try { foreach (string z in Directory.GetFiles(dl, "MagicBridge*Setup*.exe")) { FileInfo f = new FileInfo(z); if (newest == null || f.LastWriteTime > newest.LastWriteTime) newest = f; } }
-            catch (Exception) { }
-            if (newest == null) { MessageBox.Show("No MagicBridge-Setup.exe found in Downloads. Download the newest one from the chat first.", "MagicBridge"); return; }
-            if (MessageBox.Show("Install " + newest.Name + " (" + newest.LastWriteTime.ToString("g") + ")?", "MagicBridge update", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            try
-            {
-                // downloaded files carry a "from the internet" mark; this update was asked for here, so remove it
-                System.Diagnostics.ProcessStartInfo u = new System.Diagnostics.ProcessStartInfo("powershell.exe",
-                    "-NoProfile -Command \"Unblock-File -LiteralPath '" + newest.FullName.Replace("'", "''") + "'\"");
-                u.UseShellExecute = false; u.CreateNoWindow = true;
-                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(u)) p.WaitForExit(20000);
-                System.Diagnostics.ProcessStartInfo r = new System.Diagnostics.ProcessStartInfo(newest.FullName, "/update");
-                r.UseShellExecute = true;
-                System.Diagnostics.Process.Start(r);
-            }
-            catch (Exception e) { MessageBox.Show("The update didn't work: " + e.Message, "MagicBridge"); }
         }
 
         void ShowDiag()

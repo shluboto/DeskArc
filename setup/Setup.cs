@@ -1,129 +1,158 @@
-// MagicBridge Setup: installs MagicBridge for the current user, plus the Magic Mouse scroll driver (needs admin once).
-//   MagicBridge-Setup.exe           shows the install window
-//   MagicBridge-Setup.exe /update   installs without asking (used by the tray menu's update item)
+// MagicBridge Setup: installs and uninstalls MagicBridge for the current user, plus the Magic Mouse scroll driver.
+//   (no argument)   the install window            /uninstall   started from Windows Settings > Apps
+//   /driver, /driver-remove   the part that needs admin rights, started by this program itself
+//   /repair         started by the scheduled task
 using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("2.0.0.0")]
 
 static class Setup
 {
-    const string Version = "1.1.0";
-    static readonly string Dest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MagicBridge");
-    const string Old = "KeyBridge"; // the name this app had before
-    static readonly string[] Files = { "MagicBridge.exe", "driver.ps1", "prep.ps1", "connect-mac.cmd", "Uninstall.cmd", "README.txt" };
+    const string Version = "2.0.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
+    const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run", Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
+    static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    static readonly string Dest = Path.Combine(Local, "Programs\\" + App), Self = Application.ExecutablePath;
+    static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), App + ".lnk");
+    const int RestartNeeded = 10, Failed = 1;
 
     [STAThread]
-    static void Main(string[] args)
+    static int Main(string[] args)
     {
-        bool quiet = args.Length > 0 && args[0] == "/update";
+        string a = args.Length > 0 ? args[0] : "";
+        try
+        {
+            if (a == "/driver") return ScrollDriver.Install(Self) ? RestartNeeded : 0;
+            if (a == "/driver-remove") { ScrollDriver.Remove(); return 0; }
+            if (a == "/repair") { ScrollDriver.Repair(); return 0; }
+        }
+        catch (Exception e) { MessageBox.Show("The scroll driver: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed; }
         Application.EnableVisualStyles();
-        if (quiet) { Install(null); return; }
+        if (a == "/uninstall" && Self.StartsWith(Dest, StringComparison.OrdinalIgnoreCase))
+        {
+            string copy = Path.Combine(Path.GetTempPath(), "MagicBridge-Uninstall.exe"); // a running program can't delete its own folder
+            File.Copy(Self, copy, true); Process.Start(copy, "/uninstall"); return 0;
+        }
+        if (a == "/uninstall")
+            Show("Uninstall", "This removes MagicBridge, its settings and the Magic Mouse scroll driver.\n\nWindows asks once for permission.", Uninstall);
+        else
+            Show("Install", "Use your Apple keyboard and Magic Mouse on Windows, and move them between this PC and your Mac with F16.\n\n" +
+                "Windows asks once for permission, to set up scrolling for the Magic Mouse. An earlier version is replaced and your settings stay.", Install);
+        return 0;
+    }
 
-        Form f = new Form();
-        f.Text = "MagicBridge " + Version + " Setup"; f.ClientSize = new Size(460, 220); f.StartPosition = FormStartPosition.CenterScreen;
-        f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false;
-        Label t = new Label(); t.SetBounds(20, 18, 420, 120); t.Font = new Font("Segoe UI", 10);
-        t.Text = "MagicBridge makes your Apple keyboard and Magic Mouse work on Windows, and moves them between this PC and your Mac with F16.\n\n" +
-                 "It is installed for your user and starts with Windows (MB icon near the clock). Windows asks once for admin rights for the mouse scroll driver.";
-        Button go = new Button(); go.Text = "Install"; go.SetBounds(250, 170, 90, 32);
-        Button no = new Button(); no.Text = "Cancel"; no.SetBounds(350, 170, 90, 32); no.Click += delegate { f.Close(); };
-        Label s = new Label(); s.SetBounds(20, 140, 420, 24); s.ForeColor = Color.DimGray;
+    static void Show(string verb, string text, Func<Action<string>, string> work)
+    {
+        Form f = new Form(); f.Text = App + " " + Version + " Setup"; f.ClientSize = new Size(480, 270); f.StartPosition = FormStartPosition.CenterScreen;
+        f.FormBorderStyle = FormBorderStyle.FixedDialog; f.MaximizeBox = f.MinimizeBox = false; f.Font = new Font("Segoe UI", 9.75f); f.BackColor = Color.White;
+        try { f.Icon = Icon.ExtractAssociatedIcon(Self); } catch (Exception) { }
+        Label h = new Label(); h.Text = App; h.Font = new Font("Segoe UI", 18); h.SetBounds(22, 16, 436, 40);
+        Label t = new Label(); t.Text = text; t.SetBounds(24, 62, 432, 100);
+        Label s = new Label(); s.SetBounds(24, 166, 432, 22); s.ForeColor = Color.DimGray;
+        ProgressBar b = new ProgressBar(); b.SetBounds(24, 190, 432, 14); b.Style = ProgressBarStyle.Marquee; b.Visible = false;
+        Button go = new Button(); go.Text = verb; go.SetBounds(252, 222, 98, 32);
+        Button no = new Button(); no.Text = "Cancel"; no.SetBounds(358, 222, 98, 32); no.Click += delegate { f.Close(); };
+        bool busy = false;
+        f.FormClosing += delegate(object o, FormClosingEventArgs e) { e.Cancel = busy; };
         go.Click += delegate
         {
-            go.Enabled = no.Enabled = false; f.Cursor = Cursors.WaitCursor;
-            string r = Install(delegate(string m) { s.Text = m; s.Refresh(); });
-            f.Cursor = Cursors.Default;
-            MessageBox.Show(f, r, "MagicBridge");
-            f.Close();
+            busy = true; go.Enabled = no.Enabled = false; b.Visible = true;
+            Thread w = new Thread(delegate()
+            {
+                string r; try { r = work(delegate(string m) { f.Invoke((Action)delegate { s.Text = m; }); }); }
+                catch (Exception e) { r = verb + " didn't finish: " + e.Message; }
+                f.Invoke((Action)delegate { busy = false; b.Visible = go.Visible = false; s.Text = ""; t.Text = r; no.Text = "Close"; no.Enabled = true; no.Focus(); });
+            });
+            w.SetApartmentState(ApartmentState.STA); w.Start();
         };
-        f.Controls.AddRange(new Control[] { t, s, go, no }); f.AcceptButton = go; f.CancelButton = no;
+        f.Controls.AddRange(new Control[] { h, t, s, b, go, no }); f.AcceptButton = go; f.CancelButton = no;
         Application.Run(f);
     }
 
     static string Install(Action<string> say)
     {
-        if (say == null) say = delegate { };
-        try
+        say("Closing the running version...");
+        Stop();
+        say("Copying files...");
+        Directory.CreateDirectory(Dest);
+        string exe = Path.Combine(Dest, App + ".exe"), setup = Path.Combine(Dest, "MagicBridge-Setup.exe");
+        Extract(App + ".exe", exe); Extract("Help.txt", Path.Combine(Dest, "Help.txt"));
+        if (!string.Equals(Self, setup, StringComparison.OrdinalIgnoreCase)) File.Copy(Self, setup, true);
+        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) { k.SetValue(App, "\"" + exe + "\""); k.DeleteValue(Old, false); }
+        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Apps + App))
         {
-            say("Closing MagicBridge...");
-            foreach (string n in new string[] { "MagicBridge", Old })
-                foreach (Process p in Process.GetProcessesByName(n)) try { p.Kill(); p.WaitForExit(3000); } catch (Exception) { }
-            Directory.CreateDirectory(Dest);
-            say("Copying files...");
-            foreach (string n in Files) Extract(n, Path.Combine(Dest, n));
-            Hidden("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Dest, "prep.ps1") + "\" -Folder \"" + Dest + "\"", 20000);
-
-            string exe = Path.Combine(Dest, "MagicBridge.exe");
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run"))
-                k.SetValue("MagicBridge", "\"" + exe + "\"");
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MagicBridge"))
-            {
-                k.SetValue("DisplayName", "MagicBridge"); k.SetValue("DisplayVersion", Version); k.SetValue("Publisher", "MagicBridge");
-                k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", Dest);
-                k.SetValue("UninstallString", "\"" + Path.Combine(Dest, "Uninstall.cmd") + "\"");
-                k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-            }
-            RemoveOld();
-            say("Starting MagicBridge...");
-            ProcessStartInfo run = new ProcessStartInfo(exe); run.UseShellExecute = true; run.WorkingDirectory = Dest;
-            Process.Start(run);
-
-            // Scroll driver: only when it isn't installed yet, or its script changed.
-            string done = "MagicBridge " + Version + " is installed and running: look for the MB icon near the clock.";
-            if (DriverCurrent()) return done;
-            say("Magic Mouse scroll driver: Windows asks for admin rights...");
-            ProcessStartInfo d = new ProcessStartInfo("powershell.exe",
-                "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Dest, "driver.ps1") + "\" install");
-            d.Verb = "runas"; d.UseShellExecute = true;
-            try { using (Process p = Process.Start(d)) p.WaitForExit(); }
-            catch (Exception) { return done + "\n\nThe scroll driver was not set up (admin rights declined). Run Setup again to retry."; }
-            return done;
+            k.SetValue("DisplayName", App); k.SetValue("DisplayVersion", Version); k.SetValue("Publisher", App);
+            k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", Dest); k.SetValue("UninstallString", "\"" + setup + "\" /uninstall");
+            k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
-        catch (Exception e) { return "Setup failed: " + e.Message; }
+        Registry.CurrentUser.DeleteSubKeyTree(Apps + Old, false);
+        DeleteFolder(Path.Combine(Local, Old));
+        try { MakeShortcut(exe); } catch (Exception) { }
+
+        int code = 0;
+        if (!ScrollDriver.Current(setup)) { say("Setting up scrolling: please allow it in the Windows prompt..."); code = Elevated(setup, "/driver"); }
+        say("Starting MagicBridge...");
+        Process.Start(exe);
+        string done = "MagicBridge is installed and running. Look for the MB icon near the clock.";
+        if (code == RestartNeeded) return done + "\n\nPlease restart the PC once, so that scrolling with the Magic Mouse works.";
+        if (code != 0) return done + "\n\nScrolling with the Magic Mouse was not set up. Run this setup again to retry.";
+        return done;
     }
 
-    // The settings in AppData stay: MagicBridge takes them over when it starts. driver.ps1 replaces the old repair task.
-    static void RemoveOld()
+    static string Uninstall(Action<string> say)
     {
-        try
+        say("Removing the scroll driver: please allow it in the Windows prompt...");
+        if (Elevated(Self, "/driver-remove") != 0) return "Windows didn't give permission, so nothing was removed.";
+        say("Removing MagicBridge...");
+        Stop();
+        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run)) k.DeleteValue(App, false);
+        Registry.CurrentUser.DeleteSubKeyTree(Apps + App, false);
+        try { File.Delete(Shortcut); } catch (Exception) { }
+        DeleteFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), App));
+        DeleteFolder(Dest);
+        return "MagicBridge was removed. Restart the PC to finish.";
+    }
+
+    static void Stop()
+    {
+        foreach (string n in new string[] { App, Old })
+            foreach (Process p in Process.GetProcessesByName(n)) try { p.Kill(); p.WaitForExit(3000); } catch (Exception) { }
+        try // KeyBridge reached the Mac with ssh.exe, which can outlive it
         {
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run")) k.DeleteValue(Old, false);
-            Registry.CurrentUser.DeleteSubKeyTree("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + Old, false);
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Old);
-            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            using (System.Management.ManagementObjectSearcher q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='ssh.exe'"))
+                foreach (System.Management.ManagementObject o in q.Get())
+                    if (("" + o["CommandLine"]).Contains("id_keybridge")) try { Process.GetProcessById(Convert.ToInt32(o["ProcessId"])).Kill(); } catch (Exception) { }
         }
         catch (Exception) { }
     }
 
-    static bool DriverCurrent()
+    static int Elevated(string exe, string arg)
     {
-        using (RegistryKey s = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\applewirelessmouse"))
-            if (s == null) return false;
-        string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "MagicBridge\\driver.ps1");
-        try { return File.ReadAllText(installed) == File.ReadAllText(Path.Combine(Dest, "driver.ps1")); } catch (Exception) { return false; }
+        ProcessStartInfo i = new ProcessStartInfo(exe, arg); i.Verb = "runas"; i.UseShellExecute = true;
+        try { using (Process p = Process.Start(i)) { p.WaitForExit(); return p.ExitCode; } } catch (Exception) { return Failed; }
     }
+
+    static void MakeShortcut(string exe)
+    {
+        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+        object l = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Shortcut });
+        l.GetType().InvokeMember("TargetPath", BindingFlags.SetProperty, null, l, new object[] { exe });
+        l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
+    }
+
+    static void DeleteFolder(string d) { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception) { } }
 
     static void Extract(string name, string path)
     {
-        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
-        using (FileStream f = File.Create(path)) s.CopyTo(f);
-    }
-
-    static void Hidden(string exe, string args, int ms)
-    {
-        try
-        {
-            ProcessStartInfo i = new ProcessStartInfo(exe, args); i.UseShellExecute = false; i.CreateNoWindow = true;
-            using (Process p = Process.Start(i)) p.WaitForExit(ms);
-        }
-        catch (Exception) { }
+        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) using (FileStream f = File.Create(path)) s.CopyTo(f);
     }
 }
