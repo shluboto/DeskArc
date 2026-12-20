@@ -16,7 +16,8 @@ static class ScrollDriver
     const string Service = "applewirelessmouse", ServiceKey = "SYSTEM\\CurrentControlSet\\Services\\" + Service, Enum = "SYSTEM\\CurrentControlSet\\Enum\\";
     const string Url = "https://raw.githubusercontent.com/LesleyMurfin/magic-mouse-v3-windows-fix/ab7d56a5beabf6d413571df26fef4047697817c8/v1-binary-patch/apple-driver/applewirelessmouse.sys";
     const string Sha256 = "08F33D7E3ECE2C73950A9706F1C4C9057894EAEAF1C4FB355F261F3C2333378F";
-    static readonly string Target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers\\applewirelessmouse.sys");
+    public const string FileName = "applewirelessmouse.sys";
+    static readonly string Target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers\\" + FileName);
     public static readonly string Programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "MagicBridge");
     public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MagicBridge");
     public static readonly string LogFile = Path.Combine(Data, "driver.log");
@@ -30,11 +31,10 @@ static class ScrollDriver
         try { Directory.CreateDirectory(Data); File.AppendAllText(LogFile, DateTime.Now.ToString("s") + " " + s + Environment.NewLine); } catch (Exception) { }
     }
 
-    static string Hash(string file)
-    {
-        using (FileStream f = File.OpenRead(file)) using (SHA256 h = new SHA256Managed()) return BitConverter.ToString(h.ComputeHash(f)).Replace("-", "");
-    }
-    static bool FileOk() { try { return File.Exists(Target) && Hash(Target) == Sha256; } catch (Exception) { return false; } }
+    static string Hash(byte[] b) { using (SHA256 h = new SHA256Managed()) return BitConverter.ToString(h.ComputeHash(b)).Replace("-", ""); }
+    public static bool IsDriver(string file) { try { return new FileInfo(file).Length < 1 << 20 && Hash(File.ReadAllBytes(file)) == Sha256; } catch (Exception) { return false; } }
+    public static bool Present { get { return File.Exists(Target); } }
+    static bool FileOk() { return IsDriver(Target); }
 
     // True when the driver and the repair task of this version are in place.
     public static bool Current()
@@ -48,24 +48,26 @@ static class ScrollDriver
         catch (Exception) { return false; }
     }
 
-    // Returns true when Windows has to be restarted once.
-    public static bool Install(string setupExe)
+    // file = a copy of the driver, or null to download it. Returns true when Windows has to be restarted once.
+    public static bool Install(string setupExe, string file)
     {
         Log("install");
         bool first = false;
         if (File.Exists(Target) && !FileOk()) throw new Exception("A different Magic Mouse driver is already installed, so nothing was changed.");
         if (!File.Exists(Target))
         {
-            RestorePoint();
-            string tmp = Path.GetTempFileName();
-            try
+            byte[] driver;
+            if (file != null) driver = File.ReadAllBytes(file);
+            else
             {
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-                using (WebClient w = new WebClient()) w.DownloadFile(Url, tmp);
-                if (Hash(tmp) != Sha256) throw new Exception("The downloaded driver is not the expected file, so nothing was changed.");
-                File.Copy(tmp, Target);
+                using (WebClient w = new WebClient()) driver = w.DownloadData(Url);
             }
-            finally { File.Delete(tmp); }
+            // checked in memory: nobody can exchange the file between the check and the copy
+            if (Hash(driver) != Sha256) throw new Exception("This is not the expected driver file, so nothing was changed.");
+            RestorePoint();
+            File.WriteAllBytes(Target, driver);
+            Log(file != null ? "driver file copied" : "driver file downloaded");
             first = true;
         }
         using (RegistryKey k = Registry.LocalMachine.CreateSubKey(ServiceKey))

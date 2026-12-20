@@ -4,6 +4,9 @@ MagicBridge - Apple keyboard and mouse on Windows 11
 1. INSTALL
    PC:  open MagicBridge-Setup.exe and click Install. Windows may warn once because the
         program isn't signed: "More info" > "Run anyway".
+        If Windows doesn't have Apple's scroll driver yet, setup asks for the file
+        applewirelessmouse.sys. Choose your copy, or let setup download it. Keep a copy from
+        C:\Windows\System32\drivers for the next time.
    Mac: open MagicBridge.dmg, drag MagicBridge to Applications and open it there. The first
         time macOS refuses it: System Settings > Privacy & Security > "Open Anyway".
    Updates: MB menu > "Check for updates" on both computers. Your settings stay.

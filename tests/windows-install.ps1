@@ -34,16 +34,21 @@ function As-System($arguments) {
 As-System "add `"HKLM\$mouse`" /v Service /t REG_SZ /d HidBth /f"
 Check 'pretend mouse' (Test-Path "HKLM:\$mouse")
 
-# install with the window
+# install with the window; a saved copy of the driver lies next to the setup program
+$url = [regex]::Match((Get-Content -Raw setup/ScrollDriver.cs), 'Url = "([^"]+)"').Groups[1].Value
+[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; Invoke-WebRequest -UseBasicParsing $url -OutFile dist/applewirelessmouse.sys
 $p = Start-Process $setup -PassThru; Start-Sleep 4; Picture '1-install'
-Press $p; Check 'copied' (Wait-For { Test-Path $app }); Check 'driver set up' (Wait-For { Test-Path $driver })
-Start-Sleep 8; Picture '2-last-page'
+Press $p; Check 'copied' (Wait-For { Test-Path $app }); Start-Sleep 5; Picture '2-driver'
+Check 'the driver waits for an answer' (-not (Test-Path $driver)); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+ Check 'driver set up' (Wait-For { Test-Path $driver })
+Start-Sleep 8; Picture '3-last-page'
 Check 'the app waits for Finish' (-not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
-Press $p; Check 'the app runs after Finish' (Wait-For { Get-Process MagicBridge -ErrorAction SilentlyContinue }); Start-Sleep 6; Picture '3-connect'
+Press $p; Check 'the app runs after Finish' (Wait-For { Get-Process MagicBridge -ErrorAction SilentlyContinue }); Start-Sleep 6; Picture '4-connect'
 Check 'starts with Windows' ((Value $run MagicBridge) -eq "`"$app`""); Check 'KeyBridge no longer starts' ($null -eq (Value $run KeyBridge))
 Check 'in the list of apps' ((Value $apps DisplayName) -eq 'MagicBridge'); Check 'in the Start menu' (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MagicBridge.lnk")
 Check 'KeyBridge is gone' (-not (Test-Path "$env:APPDATA\KeyBridge") -and -not (Test-Path "$env:LOCALAPPDATA\KeyBridge"))
 Check 'its settings are kept' ((Get-Content "$env:APPDATA\MagicBridge\settings.ini") -contains 'SwapCaretAngle=True')
+Check 'the saved copy was used' ((Get-Content -Raw "$env:ProgramData\MagicBridge\driver.log") -match 'driver file copied'); Check 'the saved copy is still there' (Test-Path dist/applewirelessmouse.sys)
 Check 'driver file' (Test-Path "$env:SystemRoot\System32\drivers\applewirelessmouse.sys")
 $task = Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue
 Check 'repair task runs as SYSTEM' ($task -and $task.Principal.UserId -in 'SYSTEM', 'S-1-5-18')

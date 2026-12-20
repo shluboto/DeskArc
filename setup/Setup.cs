@@ -16,11 +16,11 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyVersion("2.3.0.0")]
 
 static class Setup
 {
-    const string Version = "2.2.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
+    const string Version = "2.3.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run", Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Dest = Path.Combine(Local, "Programs\\" + App), Self = Application.ExecutablePath;
@@ -35,7 +35,7 @@ static class Setup
         string a = args.Length > 0 ? args[0] : "";
         try
         {
-            if (a == "/driver") return ScrollDriver.Install(Self) ? RestartNeeded : 0;
+            if (a == "/driver") return ScrollDriver.Install(Self, args.Length > 1 ? args[1] : null) ? RestartNeeded : 0;
             if (a == "/driver-remove") { ScrollDriver.Remove(); return 0; }
             if (a == "/repair") { ScrollDriver.Repair(); return 0; }
         }
@@ -60,7 +60,7 @@ static class Setup
         try
         {
             if (remove) { Uninstall(delegate { }); return removed ? 0 : Failed; }
-            Install(delegate { }); StartWithWindows(startWithWindows); Process.Start(Exe);
+            Install(delegate { }, false); StartWithWindows(startWithWindows); Process.Start(Exe);
             return driverCode;
         }
         catch (Exception e) { MessageBox.Show("MagicBridge was not installed: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed; }
@@ -99,7 +99,8 @@ static class Setup
         Application.Run(f);
     }
 
-    static string Install(Action<string> say)
+    static string Install(Action<string> say) { return Install(say, true); }
+    static string Install(Action<string> say, bool ask)
     {
         say("Closing the running version...");
         Stop();
@@ -125,7 +126,24 @@ static class Setup
         try { MakeShortcut(exe); } catch (Exception) { }
 
         int code = 0;
-        if (!ScrollDriver.Current()) { say("Setting up scrolling: please allow it in the Windows prompt..."); code = Elevated(setup, "/driver"); }
+        if (!ScrollDriver.Current())
+        {
+            string arg = "/driver", copy = null;
+            if (!ScrollDriver.Present && ask)
+            {
+                say("Waiting for the scroll driver...");
+                DriverWindow w = new DriverWindow(Path.GetDirectoryName(Self)); w.ShowDialog();
+                if (w.Result == DriverWindow.Choice.Skip) arg = null;
+                if (w.Result == DriverWindow.Choice.File)
+                {
+                    copy = Path.GetTempFileName(); File.Copy(w.Path, copy, true); // with admin rights, a network drive may be out of reach
+                    arg += " \"" + copy + "\"";
+                }
+            }
+            if (arg != null) say("Setting up scrolling: please allow it in the Windows prompt...");
+            code = arg == null ? Failed : Elevated(setup, arg);
+            if (copy != null) File.Delete(copy);
+        }
         installed = true; driverCode = code;
         return NextSteps(code);
     }
@@ -135,7 +153,7 @@ static class Setup
     {
         List<string> l = new List<string>();
         if (driver == RestartNeeded) l.Add("Restart the PC once, so that scrolling with the Magic Mouse works.");
-        else if (driver != 0) l.Add("Scrolling with the Magic Mouse was not set up. Run this setup again and click Yes in the Windows prompt.");
+        else if (driver != 0) l.Add("Scrolling with the Magic Mouse was not set up. Run this setup again to do it later. Until then, hold the right mouse button and move the mouse to scroll.");
         if (!ConnectedToMac())
         {
             l.Add("On the Mac: install MagicBridge, open it and leave its Settings window open.");
