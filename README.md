@@ -16,7 +16,9 @@ The full list of keys and settings is in [Help.txt](setup/Help.txt), which the M
 
 ## Status
 
-A personal project that works on one set of hardware: Windows 11 (AMD64), a MacBook Air with Apple silicon, a Magic Keyboard
+Version 2.0.0 is new: its connection and switching code is tested, but it has not run on a real PC yet.
+
+A personal project made for one set of hardware: Windows 11 (AMD64), a MacBook Air with Apple silicon, a Magic Keyboard
 with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layout. Other models may need changes.
 
 ## Before you install
