@@ -36,6 +36,16 @@ static class ScrollDriver
     public static bool Present { get { return File.Exists(Target); } }
     static bool FileOk() { return IsDriver(Target); }
 
+    // Apple's driver exists only for Intel and AMD processors. On another Windows it would stop the mouse from working.
+    public static bool Fits
+    {
+        get
+        {
+            try { using (RegistryKey k = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment")) return "AMD64".Equals(k.GetValue("PROCESSOR_ARCHITECTURE")); }
+            catch (Exception) { return false; }
+        }
+    }
+
     // True when the driver and the repair task of this version are in place.
     public static bool Current()
     {
@@ -52,6 +62,7 @@ static class ScrollDriver
     public static bool Install(string setupExe, string file)
     {
         Log("install");
+        if (!Fits) throw new Exception("Apple's driver only works on PCs with an Intel or AMD processor.");
         bool first = false;
         if (File.Exists(Target) && !FileOk()) throw new Exception("A different Magic Mouse driver is already installed, so nothing was changed.");
         if (!File.Exists(Target))

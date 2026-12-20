@@ -45,7 +45,8 @@ MagicBridge - Apple keyboard and mouse on Windows 11
 3. SWITCHING BETWEEN PC AND MAC
    Connect once: on the Mac, choose Settings in the MagicBridge menu and leave the window open. On the
    PC: icon > Settings > Connect to Mac. Both show the same code: click Allow on the Mac.
-   Then F16 moves keyboard and mouse to the other computer, on both sides.
+   Then F16 moves keyboard and mouse to the other computer, on both sides. Another key or
+   combination: Settings > "Switch key", on each computer.
    Click the mouse once right after pressing F16 (a resting Magic Mouse sleeps).
    Both computers must be on, awake and in the same network, and the devices must not be
    plugged in by cable. Wait about 3 minutes after a switch before you restart the PC.

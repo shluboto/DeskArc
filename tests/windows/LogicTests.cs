@@ -100,3 +100,19 @@ static class ReleaseTests
         string f = Path.GetTempFileName(); File.WriteAllText(f, "abc"); Check.Is("download", Release.Download(new Uri(f).AbsoluteUri).SequenceEqual(file)); File.Delete(f);
     }
 }
+
+static class HotkeyTests
+{
+    public static void Run()
+    {
+        Check.Same("default", Hotkey.Default.ToString(), "F16"); Check.Same("the dropdown", string.Join(" ", Hotkey.Choices.Select(k => k.ToString()).ToArray()), "F13 F14 F15 F16 F17 F18 F19");
+        foreach (string t in new[] { "F16", "Ctrl+Alt+K", "Ctrl+Win+Alt+Shift+Space", "Win+Num 5", "Ctrl+Page Down", "Ctrl+7", "F24", "Ctrl+Key BA" }) Check.Same("round trip " + t, Hotkey.Parse(t).ToString(), t);
+        Check.Is("broken text gives F16", Hotkey.Parse("Hyper+X").Equals(Hotkey.Default) && Hotkey.Parse("Ctrl+Nothing").Equals(Hotkey.Default) && Hotkey.Parse(null).Equals(Hotkey.Default));
+        Check.Is("modifier values", new Hotkey(Hotkey.Ctrl | Hotkey.Alt, 'K').Mods == 3 && new Hotkey(0xFF, 1).Mods == 15 && new Hotkey(0, 1).GetHashCode() == 1);
+        Check.Is("allowed", Hotkey.Parse("F13").Problem() == null && Hotkey.Parse("Ctrl+Alt+K").Problem() == null && Hotkey.Parse("Win+Space").Problem() == null && Hotkey.Parse("Ctrl+Shift+C").Problem() == null);
+        Check.Is("a plain key", Hotkey.Parse("K").Problem().Contains("F13-F19") && Hotkey.Parse("Alt+K").Problem().Contains("F13-F19") && Hotkey.Parse("F5").Problem() != null);
+        Check.Is("a modifier alone", new Hotkey(Hotkey.Ctrl, 0x11).Problem().Contains("not only") && new Hotkey(0, 0).Problem() != null);
+        Check.Is("copy and paste stay", Hotkey.Parse("Ctrl+C").Problem().Contains("copying") && Hotkey.Parse("Ctrl+V").Problem() != null);
+        Check.Is("equal", Hotkey.Parse("F16").Equals(Hotkey.Default) && !Hotkey.Parse("F16").Equals("F16"));
+    }
+}

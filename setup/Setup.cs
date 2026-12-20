@@ -16,17 +16,17 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
 
 static class Setup
 {
-    const string Version = "2.4.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
+    const string Version = "2.5.0", App = "MagicBridge", Old = "KeyBridge"; // Old: the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run", Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Dest = Path.Combine(Local, "Programs\\" + App), Self = Application.ExecutablePath;
     static readonly string Shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), App + ".lnk");
     static readonly string Exe = Path.Combine(Dest, App + ".exe");
-    const int RestartNeeded = 10, Failed = 1;
+    const int RestartNeeded = 10, Failed = 1, NoDriver = 11;
     static bool installed, removed, startWithWindows = true; static int driverCode;
 
     [STAThread]
@@ -61,7 +61,7 @@ static class Setup
         {
             if (remove) { Uninstall(delegate { }); return removed ? 0 : Failed; }
             Install(delegate { }, false); StartWithWindows(startWithWindows); Process.Start(Exe);
-            return driverCode;
+            return driverCode == NoDriver ? 0 : driverCode;
         }
         catch (Exception e) { MessageBox.Show("MagicBridge was not installed: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed; }
     }
@@ -126,7 +126,8 @@ static class Setup
         try { MakeShortcut(exe); } catch (Exception) { }
 
         int code = 0;
-        if (!ScrollDriver.Current())
+        if (!ScrollDriver.Fits) code = NoDriver;
+        else if (!ScrollDriver.Current())
         {
             string arg = "/driver", copy = null;
             if (!ScrollDriver.Present && ask)
@@ -153,6 +154,7 @@ static class Setup
     {
         List<string> l = new List<string>();
         if (driver == RestartNeeded) l.Add("Restart the PC once, so that scrolling with the Magic Mouse works.");
+        else if (driver == NoDriver) l.Add("Swiping to scroll needs Apple's driver, which exists only for PCs with an Intel or AMD processor. Hold the right mouse button and move the mouse to scroll.");
         else if (driver != 0) l.Add("Scrolling with the Magic Mouse was not set up. Run this setup again to do it later. Until then, hold the right mouse button and move the mouse to scroll.");
         if (!ConnectedToMac())
         {

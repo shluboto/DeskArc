@@ -33,7 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         _ = bridge.radio.ready // macOS asks for Bluetooth access here
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
-        buildMenu(); registerF16()
+        if let saved = UserDefaults.standard.string(forKey: "switchKey"), let k = Hotkey(saved: saved) { model.key = k; model.keyName = UserDefaults.standard.string(forKey: "switchKeyName") ?? k.name() }
+        model.setKey = { [weak self] k, name in self?.setKey(k, name) }
+        model.pauseKey = { [weak self] pause in guard let self else { return }; if pause { self.unregisterKey() } else { _ = self.registerKey(self.model.key) } }
+        buildMenu(); installKeyHandler()
+        if !registerKey(model.key) { notify("\(model.keyName) is used by another app. Choose another switch key in Settings.") }
         startServer(tries: 20)
         if !UserDefaults.standard.bool(forKey: "started") { openWelcome() }
         else if bridge.devices.isEmpty || server.key == nil { openSettings() }
@@ -46,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         item.button?.image = Glyph.menuBar; item.button?.imagePosition = .imageLeading
         let m = NSMenu(); m.delegate = self; m.autoenablesItems = false; state.isEnabled = false
         m.addItem(state); m.addItem(.separator())
-        for (t, a) in [("Move Keyboard and Mouse to the PC  (F16)", #selector(move)), ("", nil), ("Settings…", #selector(openSettings)), ("Copy Diagnosis Report", #selector(report)),
+        for (t, a) in [("Move Keyboard and Mouse to the PC  (\(model.keyName))", #selector(move)), ("", nil), ("Settings…", #selector(openSettings)), ("Copy Diagnosis Report", #selector(report)),
                        ("Show Log", #selector(showLog)), ("", nil), ("Check for Updates…", #selector(update)), ("Quit MagicBridge", #selector(quit))] as [(String, Selector?)] {
             if let a { let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; m.addItem(i) } else { m.addItem(.separator()) }
         }
@@ -146,10 +150,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     // ---- F16 anywhere ----
-    private func registerF16() {
+    private func installKeyHandler() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in (NSApp.delegate as? AppDelegate)?.move(); return noErr }, 1, &spec, nil, nil)
-        RegisterEventHotKey(UInt32(kVK_F16), 0, EventHotKeyID(signature: OSType(0x4D425247), id: 1), GetApplicationEventTarget(), 0, &hotKey)
+    }
+    private func registerKey(_ k: Hotkey) -> Bool {
+        unregisterKey()
+        return RegisterEventHotKey(k.code, k.mods, EventHotKeyID(signature: OSType(0x4D425247), id: 1), GetApplicationEventTarget(), 0, &hotKey) == noErr
+    }
+    private func unregisterKey() { if let h = hotKey { UnregisterEventHotKey(h); hotKey = nil } }
+
+    // Returns why the key can't be used, or nil. The old key stays when the new one fails.
+    private func setKey(_ k: Hotkey, _ name: String) -> String? {
+        if let p = k.problem { return p }
+        guard registerKey(k) else { _ = registerKey(model.key); return "\(name) is already used by another app." }
+        UserDefaults.standard.set(k.saved, forKey: "switchKey"); UserDefaults.standard.set(name, forKey: "switchKeyName")
+        buildMenu(); return nil
     }
 }
 

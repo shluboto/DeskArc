@@ -36,6 +36,7 @@ namespace MagicBridge
         public bool MacNumpad = true;        // keypad always types numbers, "clear" = Esc, "=" types =
         public bool RightDragScroll = true;  // hold the right mouse button and move = scroll
         public bool ReverseScroll = false;
+        public string SwitchKey = "F16";     // see Hotkey
     }
 
     public struct Out

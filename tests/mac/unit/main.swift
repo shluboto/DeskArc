@@ -1,4 +1,5 @@
 // The Mac code that needs no second computer.   unit <folder>
+import Carbon
 import CryptoKit
 import Foundation
 
@@ -89,6 +90,25 @@ do {
     check("a PC we don't know", talk([text("MB1 open\nabc\n\(b64(32))")]) == text("unknown"))
     let k = Data(count: 32); try! k.write(to: s.keyFile); let id = SHA256.hash(data: k).prefix(8).map { String(format: "%02x", $0) }.joined()
     check("known name, wrong proof", talk([text("MB1 open\n\(id)\n\(b64(32))"), frame(Data(count: 32))]).count > 80)
+}
+// Switch key
+do {
+    check("default", Hotkey.f16.name() == "F16" && Hotkey.choices.map { $0.name() }.joined(separator: " ") == "F13 F14 F15 F16 F17 F18 F19")
+    let k = Hotkey(code: 40, mods: UInt32(cmdKey | optionKey | 0x8000))
+    check("names", k.name(char: "k") == "⌥⌘K" && k.name() == "⌥⌘key 40" && Hotkey(code: 49, mods: UInt32(controlKey | shiftKey)).name() == "⌃⇧Space" && Hotkey(code: 122, mods: 0).name() == "F1")
+    check("saved", Hotkey(saved: k.saved) == k && Hotkey(saved: "x y") == nil && Hotkey(saved: "1") == nil)
+    check("allowed", Hotkey.f16.problem == nil && k.problem == nil && Hotkey(code: 8, mods: UInt32(cmdKey | shiftKey)).problem == nil)
+    check("a plain key", Hotkey(code: 40, mods: 0).problem != nil && Hotkey(code: 96, mods: 0).problem != nil && Hotkey(code: 40, mods: UInt32(shiftKey)).problem != nil)
+    check("macOS keeps its own", Hotkey(code: 8, mods: UInt32(cmdKey)).problem?.contains("macOS") == true && Hotkey(code: 48, mods: UInt32(cmdKey)).problem != nil)
+    let (b, _, _) = make("keys"); let m = Model(b, LinkServer(dir: b.dir, name: "x", allow: { _, _ in false }, handle: { _, _ in }), Model.System(bluetoothDenied: { false }, startsAtLogin: { false }, setStartAtLogin: { _ in }))
+    var taken: [String] = []; m.setKey = { k, n in if let p = k.problem { return p }; taken.append(n); return nil }
+    m.choose(Hotkey(code: 40, mods: 0), "K"); check("a plain key is refused", m.keyProblem != nil && m.key == .f16)
+    m.choose(k, "⌥⌘K"); check("a combination is taken", m.keyProblem == nil && m.key == k && m.keyName == "⌥⌘K" && taken == ["⌥⌘K"])
+    var paused: [Bool] = []; m.pauseKey = { paused.append($0) }; m.record(); check("recording", m.recording); m.close(); check("closing stops recording", !m.recording && paused == [true, false])
+    m.record(); m.pressed(code: 53, flags: [], chars: "\u{1b}"); check("Esc cancels", !m.recording && m.key == k)
+    m.record(); m.pressed(code: 11, flags: [.control, .option, .shift], chars: "b"); check("a recorded combination", m.keyName == "⌃⌥⇧B" && m.keyProblem == nil)
+    m.record(); m.pressed(code: 11, flags: [], chars: "b"); check("a recorded plain key is refused", m.keyProblem != nil && m.keyName == "⌃⌥⇧B")
+    m.record(); m.pressed(code: 105, flags: .command, chars: ""); check("cmd with F13", m.keyName == "⌘F13")
 }
 // Updates
 do {

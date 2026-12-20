@@ -1,5 +1,6 @@
 // MagicBridge for Mac - what the windows show and change.
-import Foundation
+import AppKit
+import Carbon
 
 final class Model: ObservableObject {
     struct Device: Identifiable { let id: String, name: String; var chosen: Bool, here: Bool }
@@ -8,6 +9,11 @@ final class Model: ObservableObject {
     @Published var devices: [Device] = []
     @Published var pc = ""
     @Published var atLogin = false
+    @Published var recording = false
+    // The switch key; setKey answers why a key can't be used, or nil. pauseKey stops it while a new one is pressed.
+    @Published var key = Hotkey.f16
+    @Published var keyName = "F16"
+    var setKey: (Hotkey, String) -> String? = { _, _ in nil }, pauseKey: (Bool) -> Void = { _ in }
     let bridge: Bridge, server: LinkServer, system: System
     private var timer: Timer?
 
@@ -27,7 +33,7 @@ final class Model: ObservableObject {
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in self?.refresh() }
     }
-    func close() { timer?.invalidate(); timer = nil }
+    func close() { timer?.invalidate(); timer = nil; if recording { stopRecording() } }
 
     func refresh() {
         denied = system.bluetoothDenied()
@@ -45,6 +51,32 @@ final class Model: ObservableObject {
         if on { lines.append("\(d.id) \(d.name)") }
         bridge.devices = lines; refresh()
     }
+
+    @Published var keyProblem: String?
+    private var monitor: Any?
+
+    func choose(_ k: Hotkey, _ name: String) {
+        keyProblem = setKey(k, name)
+        if keyProblem == nil { key = k; keyName = name }
+    }
+
+    // Waits for the next key press in the Settings window.
+    func record() {
+        recording = true; keyProblem = nil; pauseKey(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            self?.pressed(code: e.keyCode, flags: e.modifierFlags, chars: e.charactersIgnoringModifiers ?? ""); return nil
+        }
+    }
+
+    // The key pressed while recording: Esc alone cancels.
+    func pressed(code: UInt16, flags: NSEvent.ModifierFlags, chars: String) {
+        stopRecording()
+        if code == 53 && flags.intersection(.deviceIndependentFlagsMask).isEmpty { return }
+        let mods = (flags.contains(.command) ? cmdKey : 0) | (flags.contains(.option) ? optionKey : 0) | (flags.contains(.control) ? controlKey : 0) | (flags.contains(.shift) ? shiftKey : 0)
+        let k = Hotkey(code: UInt32(code), mods: UInt32(mods))
+        choose(k, k.name(char: chars))
+    }
+    func stopRecording() { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil; recording = false; pauseKey(false) }
 
     func login(_ on: Bool) {
         do { try system.setStartAtLogin(on) } catch { bridge.log("start at login: \(error.localizedDescription)") }

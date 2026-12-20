@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyVersion("2.5.0.0")]
 
 namespace MagicBridge
 {
@@ -100,10 +100,9 @@ namespace MagicBridge
             switcher.Scan = NetworkScan.Run; switcher.Report = delegate { return Report.Text(switcher, false); };
             switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
-            bool hotOk = Native.RegisterHotKey(hot.Handle, 2, 0x4000, 0x7F); // F16, no repeat
-            hotOk |= Native.RegisterHotKey(hot.Handle, 1, 0x400B, 'K'); // backup: Win+Ctrl+Alt+K = control+option+cmd+K
+            string busy = SetSwitchKey(Hotkey.Parse(s.SwitchKey));
             InstallHook(); Refresh(); tray.Visible = true;
-            if (!hotOk) tray.ShowBalloonTip(4000, "MagicBridge", "F16 is used by another program, so use the tray menu to switch.", ToolTipIcon.Warning);
+            if (busy != null) tray.ShowBalloonTip(5000, "MagicBridge", busy + " Choose another switch key in Settings.", ToolTipIcon.Warning);
             if (Config.MacKey.Length == 0) ui.Post(delegate { AskMac(); }, null);
             timer.Interval = 3000; timer.Tick += delegate { Look(); Refresh(); }; timer.Start();
             EventWaitHandle again = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowSettingsEvent);
@@ -287,7 +286,7 @@ namespace MagicBridge
             m.Clear();
             ToolStripMenuItem state = new ToolStripMenuItem(State()); state.Enabled = false; m.Add(state);
             m.Add(new ToolStripSeparator());
-            ToolStripMenuItem move = Item("Move to Mac", false, delegate { switcher.ToMac(); }); move.ShortcutKeyDisplayString = "F16"; m.Add(move);
+            ToolStripMenuItem move = Item("Move to Mac", false, delegate { switcher.ToMac(); }); move.ShortcutKeyDisplayString = s.SwitchKey; m.Add(move);
             m.Add(new ToolStripSeparator());
             m.Add(Item("Settings...", false, ShowSettings));
             m.Add(Item("Check for updates...", false, CheckForUpdates));
@@ -300,6 +299,20 @@ namespace MagicBridge
                 (Config.MacKey.Length == 0 ? ", no Mac connected" : switcher.Listening ? ", Mac connected" : ", Mac not reachable");
         }
 
+        // Returns why the key can't be used, or null. The old key stays when the new one fails.
+        string SetSwitchKey(Hotkey k)
+        {
+            string p = k.Problem(); if (p != null) return p;
+            Native.UnregisterHotKey(hot.Handle, 2);
+            if (!Native.RegisterHotKey(hot.Handle, 2, 0x4000 | k.Mods, k.Vk)) // 0x4000: not again while held
+            {
+                Hotkey old = Hotkey.Parse(s.SwitchKey); Native.RegisterHotKey(hot.Handle, 2, 0x4000 | old.Mods, old.Vk);
+                return k + " is already used by another program.";
+            }
+            s.SwitchKey = k.ToString(); Config.Save(s);
+            return null;
+        }
+
         SettingsWindow settings;
         void ShowSettings()
         {
@@ -307,7 +320,7 @@ namespace MagicBridge
             settings = new SettingsWindow(s, delegate { Native.AlwaysSoftDim = s.DimPicture; if (!s.DimPicture) dimmer.Clear(); Changed(); },
                 new Action[] { AskMac, delegate { switcher.Test(); }, delegate { switcher.ToPc(); }, ShowReport,
                     delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } } },
-                AutoStart, SetAutoStart);
+                AutoStart, SetAutoStart, s.SwitchKey, SetSwitchKey, delegate(bool on) { if (on) SetSwitchKey(Hotkey.Parse(s.SwitchKey)); else Native.UnregisterHotKey(hot.Handle, 2); });
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 1000;
             t.Tick += delegate { settings.MacState.Text = State().Substring(13); }; t.Start(); settings.MacState.Text = State().Substring(13);
             settings.FormClosed += delegate { t.Dispose(); settings = null; };
@@ -399,7 +412,7 @@ namespace MagicBridge
             SystemEvents.SessionSwitch -= OnSession; SystemEvents.PowerModeChanged -= OnPower;
             ReleaseAll(); dimmer.Clear(); switcher.Stop(); Native.UnhookWindowsHookEx(hook);
             if (mouseHook != IntPtr.Zero) Native.UnhookWindowsHookEx(mouseHook);
-            Native.UnregisterHotKey(hot.Handle, 1); Native.UnregisterHotKey(hot.Handle, 2);
+            Native.UnregisterHotKey(hot.Handle, 2);
             tray.Visible = false; ExitThread();
         }
     }

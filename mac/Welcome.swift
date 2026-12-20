@@ -13,7 +13,7 @@ struct WelcomeView: View {
             step(1, "Allow Bluetooth", "Click Allow when macOS asks. MagicBridge can't move your devices without it.", model.bluetooth)
             step(2, "Choose your keyboard and mouse", "The Settings window opens when you click Continue.", !model.bridge.devices.isEmpty)
             step(3, "Connect your PC", "Leave Settings open. Install MagicBridge on the PC and choose your Mac there. If both show the same code, click Allow.", model.server.key != nil)
-            step(4, "Press F16", "It moves keyboard and mouse to the other computer. Unplug their cables first, and click the mouse once to wake it.", false)
+            step(4, "Press \(model.keyName)", "It moves keyboard and mouse to the other computer; Settings lets you choose another key. Unplug their cables first, and click the mouse once to wake it.", false)
             Divider()
             HStack {
                 Toggle("Start with Mac", isOn: $start).toggleStyle(.checkbox)

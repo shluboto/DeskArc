@@ -3,14 +3,14 @@
 # Not measured, because it only passes calls on to Windows or macOS or draws windows: see "outside" below.
 set -e
 cd "$(dirname "$0")/.."
-want=95
-win=(Engine MouseLogic RepairWatch Config Pairing Update Link Switcher)
-mac=(Bridge Link Model KeyBridge Update)
+want=90 all=98   # per file, and all files together
+win=(Engine MouseLogic RepairWatch Config Pairing Update Link Switcher Hotkey)
+mac=(Bridge Link Model KeyBridge Update Hotkey)
 tmp=$(mktemp -d); trap 'kill $server 2>/dev/null || true; rm -rf "$tmp"' EXIT
 mkdir "$tmp/data" "$tmp/unit"; port=$((49200 + RANDOM % 10000))
 swift=(xcrun swiftc -swift-version 5 -profile-generate -profile-coverage-mapping)
 "${swift[@]}" -o "$tmp/server" tests/mac/server/main.swift mac/{Link,Bridge,Radio}.swift & a=$!
-"${swift[@]}" -o "$tmp/unittests" tests/mac/unit/main.swift mac/{Link,Bridge,Radio,Model,KeyBridge,Update}.swift & b=$!
+"${swift[@]}" -o "$tmp/unittests" tests/mac/unit/main.swift mac/{Link,Bridge,Radio,Model,KeyBridge,Update,Hotkey}.swift & b=$!
 mcs -debug -langversion:latest -r:System.Security.dll -out:"$tmp/tests.exe" tests/windows/*.cs $(printf 'src/%s.cs ' "${win[@]}")
 
 # small signed apps for the update test
@@ -33,6 +33,6 @@ wait $u || ok=1; cat "$tmp/unit.log"; wait $server || true
 
 xcrun llvm-profdata merge -o "$tmp/mac.prof" "$tmp/server.profraw" "$tmp/unit.profraw"
 xcrun llvm-cov export -summary-only -instr-profile "$tmp/mac.prof" "$tmp/unittests" -object "$tmp/server" $(printf 'mac/%s.swift ' "${mac[@]}") > "$tmp/mac.json"
-python3 tests/coverage.py "$tmp/win.xml" "$tmp/mac.json" $want "${win[*]}" "${mac[*]}" || ok=1
+python3 tests/coverage.py "$tmp/win.xml" "$tmp/mac.json" $want $all "${win[*]}" "${mac[*]}" || ok=1
 [ -z "$COVERAGE_DETAILS" ] || xcrun llvm-cov show -instr-profile "$tmp/mac.prof" "$tmp/unittests" -object "$tmp/server" $(printf 'mac/%s.swift ' "${mac[@]}") | grep -E "^ *[0-9]+\| +0\|" || true
 exit $ok

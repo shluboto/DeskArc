@@ -14,7 +14,7 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
   `release.sh` checks that they agree. A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag
   when the owner says so.
 - Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. `tests/run.sh` lists the measured
-  files and fails below its limit. Don't move logic out of them to raise the number.
+  files and fails below its limits (per file and together). Don't move logic out of them to raise the number.
 - Raise `Level` in `setup/ScrollDriver.cs` when the driver setup or the repair changes. Otherwise updates keep the old copy.
 
 ## Layout

@@ -17,7 +17,7 @@ static class Check
         MagicBridge.Config.Dir = Path.Combine(dir, "config");
         try
         {
-            EngineTests.Run(); MouseTests.Run(); RepairWatchTests.Run(); ConfigTests.Run(dir); PairingTests.Run(); ReleaseTests.Run();
+            EngineTests.Run(); MouseTests.Run(); RepairWatchTests.Run(); ConfigTests.Run(dir); PairingTests.Run(); ReleaseTests.Run(); HotkeyTests.Run();
             if (a.Length == 3) { LinkTests.Run(a[0], int.Parse(a[1]), a[2]); SwitcherTests.Run(a[0], int.Parse(a[1])); }
         }
         catch (Exception e) { bad++; Console.WriteLine("FAIL  " + e); }

@@ -1,7 +1,7 @@
 # MagicBridge
 
 Use an Apple Magic Keyboard and Magic Mouse on Windows 11 as if they belonged there, and move both between a PC and a Mac
-with one key: **F16**. No subscription and no extra hardware.
+with one key: **F16**, or any key you choose in Settings. No subscription and no extra hardware.
 
 Look for its icon, two screens joined by an arc: near the clock on Windows, in the menu bar on the Mac.
 
@@ -29,6 +29,7 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
 - **Network:** the Mac app listens on port 48216 in your network. Only a PC you have allowed can use it, and the connection is
   encrypted.
 - **Private API:** the Mac part unpairs devices with a private macOS call, which a macOS update could break.
+- **Intel or AMD PC for swiping:** Apple's scroll driver only exists for those processors. On other PCs setup leaves it out.
 - **Not signed:** Windows and macOS each warn you when you first open the installers.
 
 ## Download
