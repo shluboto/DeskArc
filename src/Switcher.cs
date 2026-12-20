@@ -57,6 +57,7 @@ namespace KeyBridge
             return i;
         }
 
+        public static bool Paired(ulong addr) { return Info(addr).fAuthenticated != 0; }
         public static bool Connected(ulong addr) { DEVICE_INFO i = Info(addr); return i.fAuthenticated != 0 && i.fConnected != 0; }
         public static uint Release(ulong addr) { return BluetoothRemoveDevice(ref addr); }
 
@@ -178,7 +179,7 @@ namespace KeyBridge
         }
 
         // ---- diagnosis report ----
-        public const string Version = "1.0.2";
+        public const string Version = "1.0.3";
 
         static string Tail(string file, int n)
         {

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("KeyBridge")]
-[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
 
 namespace KeyBridge
 {
@@ -185,7 +185,8 @@ namespace KeyBridge
         void RepairScroll()
         {
             if ((DateTime.Now - lastRepair).TotalSeconds < 60 || (switcher != null && switcher.Busy)) return; // never during a switch
-            if (!ScrollDriverMissing()) { repairs = 0; return; } // all fine: allow repairs again after the next switch
+            ulong addr = MouseWithoutScrollDriver();
+            if (addr == 0) { repairs = 0; return; } // all fine: allow repairs again after the next switch
             if (repairs >= 3) return;                             // gave up until the setting is back
             lastRepair = DateTime.Now; repairs++;
             try
@@ -194,19 +195,38 @@ namespace KeyBridge
                 p.UseShellExecute = false; p.CreateNoWindow = true;
                 System.Diagnostics.Process.Start(p);
                 Switcher.Log("scroll driver setting missing, repair started");
+                WatchRepair(addr);
             }
             catch (Exception e) { Switcher.Log("repair: " + e.Message); }
         }
 
-        static bool ScrollDriverMissing()
+        void WatchRepair(ulong addr)
+        {
+            Thread t = new Thread(delegate()
+            {
+                try
+                {
+                    string r = RepairWatch.Run(
+                        delegate { return Bluetooth.Paired(addr); }, delegate { return Bluetooth.Connected(addr); },
+                        delegate { return switcher.Busy; }, Thread.Sleep,
+                        delegate { ui.Post(delegate { tray.ShowBalloonTip(6000, "KeyBridge", "Scrolling is set up. Click the mouse once more to reconnect it.", ToolTipIcon.Info); }, null); });
+                    Switcher.Log("scroll repair: " + r);
+                }
+                catch (Exception e) { Switcher.Log("scroll repair: " + e.Message); }
+            });
+            t.IsBackground = true; t.Start();
+        }
+
+        // The Bluetooth address of a mouse that lacks the scroll driver setting, or 0.
+        static ulong MouseWithoutScrollDriver()
         {
             try
             {
                 using (RegistryKey svc = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\applewirelessmouse"))
-                    if (svc == null) return false; // driver not installed: nothing to repair
+                    if (svc == null) return 0; // driver not installed: nothing to repair
                 using (RegistryKey bt = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Enum\\BTHENUM"))
                 {
-                    if (bt == null) return false;
+                    if (bt == null) return 0;
                     foreach (string dev in bt.GetSubKeyNames())
                     {
                         if (dev.IndexOf("00001124", StringComparison.OrdinalIgnoreCase) < 0 ||
@@ -218,7 +238,8 @@ namespace KeyBridge
                                     using (RegistryKey i = d.OpenSubKey(inst))
                                     {
                                         string[] f = i == null ? null : i.GetValue("LowerFilters") as string[];
-                                        if (i != null && (f == null || Array.IndexOf(f, "applewirelessmouse") < 0)) return true;
+                                        System.Text.RegularExpressions.Match a = System.Text.RegularExpressions.Regex.Match(inst, "&([0-9A-F]{12})_", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                        if (i != null && (f == null || Array.IndexOf(f, "applewirelessmouse") < 0)) return a.Success ? Bluetooth.Parse(a.Groups[1].Value) : ulong.MaxValue;
                                     }
                                 }
                                 catch (Exception) { }
@@ -226,7 +247,7 @@ namespace KeyBridge
                 }
             }
             catch (Exception) { }
-            return false;
+            return 0;
         }
 
         IntPtr OnMouse(int code, IntPtr w, IntPtr l)

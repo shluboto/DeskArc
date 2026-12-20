@@ -11,11 +11,11 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("KeyBridge Setup")]
 [assembly: AssemblyProduct("KeyBridge")]
-[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
 
 static class Setup
 {
-    const string Version = "1.0.2";
+    const string Version = "1.0.3";
     static readonly string Dest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeyBridge");
     static readonly string[] Files = { "KeyBridge.exe", "driver.ps1", "prep.ps1", "connect-mac.cmd", "Uninstall.cmd", "README.txt" };
 

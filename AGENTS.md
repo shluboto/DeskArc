@@ -14,6 +14,7 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
     `App.cs` tray menu, hooks, scroll-repair trigger, report window, update from Downloads,
     `Switcher.cs` Bluetooth pairing (bthprops) + SSH to the Mac, partial switching, diagnosis report,
     Mac re-discovery (pinned host key alias `keybridge-mac`, /24 scan of port 22),
+    `RepairWatch.cs` asks for a click when the mouse stays away after the scroll repair (pure),
     `Diagnostics.cs` raw input viewer ("Key and mouse test").
 - `setup/Setup.cs` – KeyBridge-Setup.exe; embeds KeyBridge.exe + tools/*; `/update` = silent.
 - `tools/driver.ps1` – Magic Mouse scroll driver: downloads Apple's unmodified, Microsoft-signed
