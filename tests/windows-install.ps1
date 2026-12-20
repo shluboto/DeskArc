@@ -15,6 +15,8 @@ function Picture($name) {
     $g = [System.Drawing.Graphics]::FromImage($p); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $p.Save("$PWD\screenshots\$name.png"); $g.Dispose(); $p.Dispose()
 }
 function Press($p) { [void](New-Object -ComObject WScript.Shell).AppActivate($p.Id); Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') }
+# Start-Process -Wait would also wait for the app that the installer starts.
+function Run-Setup($arguments) { $q = Start-Process $setup $arguments -PassThru; $null = $q.Handle; if ($q.WaitForExit(90000)) { $q.ExitCode } else { Picture 'stuck'; 'none, still running' } }
 function Value($key, $name) { (Get-ItemProperty $key -ErrorAction SilentlyContinue).$name }
 
 # an old KeyBridge
@@ -53,11 +55,11 @@ Start-ScheduledTask 'MagicBridge mouse repair'; Check 'repaired' (Wait-For { (Va
 
 # update, as the app does it; "Start with Windows" was switched off before
 Remove-ItemProperty $run MagicBridge; $old = (Get-Process MagicBridge).Id
-$p = Start-Process $setup '/quiet' -PassThru -Wait; Check "quiet update, code $($p.ExitCode)" ($p.ExitCode -eq 0)
+$code = Run-Setup '/quiet'; Check "quiet update, code $code" ($code -eq 0)
 Check 'new app runs' (Wait-For { $n = Get-Process MagicBridge -ErrorAction SilentlyContinue; $n -and $n.Id -ne $old }); Check 'still off' ($null -eq (Value $run MagicBridge))
 
 # remove
-$p = Start-Process $setup '/uninstall /quiet' -PassThru -Wait; Check "removed, code $($p.ExitCode)" ($p.ExitCode -eq 0)
+$code = Run-Setup '/uninstall /quiet'; Check "removed, code $code" ($code -eq 0)
 Check 'nothing is left' (-not (Test-Path $app) -and -not (Test-Path $driver) -and -not (Test-Path $apps) -and -not (Test-Path "$env:ProgramFiles\MagicBridge") -and -not (Test-Path "$env:APPDATA\MagicBridge") -and -not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
 Check 'no repair task' (-not (Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue)); Check 'no filter' (-not ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse'))
 Get-Content "$env:ProgramData\MagicBridge\driver.log" -ErrorAction SilentlyContinue
