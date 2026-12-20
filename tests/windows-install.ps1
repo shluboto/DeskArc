@@ -20,6 +20,7 @@ function Value($key, $name) { (Get-ItemProperty $key -ErrorAction SilentlyContin
 # an old KeyBridge
 New-Item -ItemType Directory -Force "$env:APPDATA\KeyBridge", "$env:LOCALAPPDATA\KeyBridge" | Out-Null
 Set-Content "$env:APPDATA\KeyBridge\settings.ini" "SwapCaretAngle=True`r`nMac=anna@192.0.2.7"
+if (-not (Test-Path $run)) { New-Item -Force $run | Out-Null }
 Set-ItemProperty $run KeyBridge 'old'
 
 # a Magic Mouse, as Windows remembers one; only SYSTEM may write there
