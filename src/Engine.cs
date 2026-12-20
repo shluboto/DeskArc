@@ -1,0 +1,374 @@
+// KeyBridge - remapping logic. No Windows calls in here, so it can be tested anywhere.
+using System;
+using System.Collections.Generic;
+
+namespace KeyBridge
+{
+    public static class VK
+    {
+        public const int Back = 0x08, Tab = 0x09, Enter = 0x0D, Caps = 0x14, Space = 0x20,
+            PgUp = 0x21, PgDn = 0x22, End = 0x23, Home = 0x24, Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28,
+            PrtSc = 0x2C, Ins = 0x2D, Del = 0x2E, LWin = 0x5B, RWin = 0x5C, F1 = 0x70, F4 = 0x73, F12 = 0x7B,
+            LShift = 0xA0, RShift = 0xA1, LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5,
+            Mute = 0xAD, VolDown = 0xAE, VolUp = 0xAF, Next = 0xB0, Prev = 0xB1, Play = 0xB3,
+            Minus = 0xBD, Period = 0xBE, Oem5 = 0xDC, Oem102 = 0xE2,
+            Mask = 0xE8, NumLock = 0x90, Esc = 0x1B, Clear = 0x0C, NecEqual = 0x92; // unassigned key: stops a lone Alt/Win from opening a menu
+    }
+
+    public enum CmdMode { Ctrl, Windows }
+    public enum FnKey { None, RightCommand, CapsLock }
+    public enum OutKind { Key, Char, Action }
+    public enum AppAction { None, BrightnessDown, BrightnessUp, Lock, Minimize }
+
+    public class Settings
+    {
+        public bool Enabled = true;
+        public bool OnlyWithAppleKeyboard = true;
+        public CmdMode Cmd = CmdMode.Ctrl;
+        public FnKey Fn = FnKey.RightCommand;
+        public bool MediaFirst = true;       // top row = media keys, Fn key gives F1-F12
+        public bool GameFKeys = true;        // in full-screen apps (games) F1-F12 stay normal F-keys
+        public bool TextNavigation = true;   // Cmd/Option + arrows as on a Mac
+        public bool GermanMacChars = true;   // Option+L = @ etc., only with a German layout
+        public bool SwapCaretAngle = false;  // swaps the ^ and < keys
+        public bool ControlIsWin = true;     // the control key works as the Windows key (Cmd already does Ctrl's job)
+        public bool DimPicture = false;      // F1/F2 always darken the picture instead of asking the monitor
+        public bool MacNumpad = true;        // keypad always types numbers, "clear" = Esc, "=" types =
+        public bool RightDragScroll = true;  // hold the right mouse button and move = scroll
+        public bool ReverseScroll = false;
+        public bool KeyboardCode = false;    // pair the keyboard with a code typed on it, as Windows settings do
+    }
+
+    public struct Out
+    {
+        public OutKind Kind; public int Vk; public bool Down; public char Ch; public AppAction Action;
+    }
+
+    public class Engine
+    {
+        const int FakeCtrlScan = 0x21D; // Windows adds this LCtrl before AltGr
+
+        public Settings S;
+        public bool GermanLayout;
+        public bool Extended;
+        public bool FullScreen; // set by the caller: a full-screen app (usually a game) is in front // set by the caller: key came with the "extended" flag (real arrow keys do)
+
+        readonly HashSet<int> os = new HashSet<int>();        // modifiers Windows believes are down
+        readonly HashSet<int> cmdHeld = new HashSet<int>();
+        readonly HashSet<int> optHeld = new HashSet<int>();
+        readonly HashSet<int> passed = new HashSet<int>();
+        readonly HashSet<int> swallowed = new HashSet<int>();
+        readonly Dictionary<int, int> remapped = new Dictionary<int, int>();
+        bool fnHeld, altTab, physLCtrl, physLAlt, fakeSwallowed, ctrlWin;
+        List<Out> o;
+
+        public bool FnHeld { get { return fnHeld; } }
+        public Engine(Settings s) { S = s; }
+
+        // Returns true if the original key event must be blocked; "output" is what to send instead.
+        public bool Process(int vk, int scan, bool down, List<Out> output)
+        {
+            o = output;
+            if (IsFn(vk) || (!down && fnHeld && swallowed.Contains(vk) && IsFnCandidate(vk)))
+            {
+                fnHeld = down;
+                if (down) swallowed.Add(vk); else swallowed.Remove(vk);
+                return true;
+            }
+            if (S.MacNumpad)
+            {
+                if (vk == VK.NumLock) { if (down) Tap(VK.Esc); return true; }      // the "clear" key
+                int num = Extended ? 0 : NumpadDigit(scan);
+                if (num != 0 && vk != num)
+                {
+                    if (down) { if (!remapped.ContainsKey(vk)) { remapped[vk] = num; swallowed.Add(vk); } Key(remapped[vk], true); }
+                    else { int t; if (remapped.TryGetValue(vk, out t)) { Key(t, false); remapped.Remove(vk); } swallowed.Remove(vk); }
+                    return true;
+                }
+                if (vk == VK.NecEqual || vk == VK.Clear && scan == 0x59 || vk == 0 && scan == 0x59)
+                {
+                    if (down) { o.Add(new Out { Kind = OutKind.Char, Ch = '=', Down = true }); o.Add(new Out { Kind = OutKind.Char, Ch = '=', Down = false }); }
+                    return true;
+                }
+            }
+            switch (vk)
+            {
+                case VK.LWin: case VK.RWin: return Cmd(vk, down);
+                case VK.LCtrl: return LCtrl(scan, down);
+                case VK.LAlt: case VK.RAlt: return Option(vk, down);
+                case VK.LShift: case VK.RShift: case VK.RCtrl:
+                    Track(vk, down); return false;
+            }
+            return down ? KeyDown(vk) : KeyUp(vk);
+        }
+
+        // Releases everything we may be holding down.
+        public void Reset(List<Out> output)
+        {
+            o = output;
+            foreach (int m in new List<int>(os)) Key(m, false);
+            foreach (int v in remapped.Values) Key(v, false);
+            os.Clear(); cmdHeld.Clear(); optHeld.Clear(); passed.Clear(); swallowed.Clear(); remapped.Clear();
+            fnHeld = altTab = physLCtrl = physLAlt = fakeSwallowed = ctrlWin = false;
+        }
+
+        // ---- modifiers ----
+
+        // Keypad keys arrive as arrows/Home/... when Num Lock is off; their scan codes still say which digit.
+        static int NumpadDigit(int scan)
+        {
+            switch (scan)
+            {
+                case 0x47: return 0x67; case 0x48: return 0x68; case 0x49: return 0x69;
+                case 0x4B: return 0x64; case 0x4C: return 0x65; case 0x4D: return 0x66;
+                case 0x4F: return 0x61; case 0x50: return 0x62; case 0x51: return 0x63;
+                case 0x52: return 0x60; case 0x53: return 0x6E;
+                default: return 0;
+            }
+        }
+
+        static bool IsFnCandidate(int vk) { return vk == VK.RWin || vk == VK.Caps; }
+        bool IsFn(int vk)
+        {
+            return (S.Fn == FnKey.RightCommand && vk == VK.RWin) || (S.Fn == FnKey.CapsLock && vk == VK.Caps);
+        }
+
+        bool Cmd(int vk, bool down)
+        {
+            if (down)
+            {
+                if (S.Cmd != CmdMode.Ctrl) { Track(vk, true); return false; }
+                if (cmdHeld.Add(vk) && !altTab && !os.Contains(VK.LCtrl)) Mod(VK.LCtrl, true);
+                return true;
+            }
+            if (!cmdHeld.Remove(vk)) { Track(vk, false); return false; }
+            if (cmdHeld.Count > 0) return true;
+            if (altTab)
+            {
+                altTab = false;
+                if (!physLAlt && optHeld.Count == 0) Mod(VK.LAlt, false);
+                if (physLCtrl) Mod(VK.LCtrl, true);
+            }
+            else if (!physLCtrl) Mod(VK.LCtrl, false);
+            return true;
+        }
+
+        bool LCtrl(int scan, bool down)
+        {
+            if (scan == FakeCtrlScan)
+            {
+                if (down) { fakeSwallowed = MacOption(); return fakeSwallowed; }
+                bool f = fakeSwallowed; fakeSwallowed = false; return f;
+            }
+            if (S.ControlIsWin && S.Cmd == CmdMode.Ctrl)
+            {
+                if (down) { if (!ctrlWin) { ctrlWin = true; if (!os.Contains(VK.LWin)) Mod(VK.LWin, true); } }
+                else if (ctrlWin) { ctrlWin = false; if (os.Contains(VK.LWin)) Mod(VK.LWin, false); }
+                return true;
+            }
+            physLCtrl = down;
+            if (altTab) return true;
+            if (down) { os.Add(VK.LCtrl); return false; }
+            if (cmdHeld.Count > 0) return true;
+            return !os.Remove(VK.LCtrl);
+        }
+
+        bool MacOption() { return S.GermanMacChars && GermanLayout; }
+
+        bool Option(int vk, bool down)
+        {
+            if (down ? (optHeld.Contains(vk) || (MacOption() && !os.Contains(vk))) : optHeld.Contains(vk))
+            {
+                if (down)
+                {
+                    if (optHeld.Add(vk) && !os.Contains(VK.LAlt)) Mod(VK.LAlt, true);
+                }
+                else
+                {
+                    optHeld.Remove(vk);
+                    if (optHeld.Count == 0 && !altTab && !physLAlt) Mod(VK.LAlt, false);
+                }
+                return true;
+            }
+            if (vk == VK.RAlt) { Track(vk, down); return false; }
+            physLAlt = down;
+            if (altTab) return true;
+            if (down) { os.Add(vk); return false; }
+            if (optHeld.Count > 0) return true;
+            return !os.Remove(vk);
+        }
+
+        // ---- ordinary keys ----
+
+        bool KeyUp(int vk)
+        {
+            int t;
+            if (remapped.TryGetValue(vk, out t)) { Key(t, false); remapped.Remove(vk); }
+            bool wasPassed = passed.Remove(vk), wasSwallowed = swallowed.Remove(vk);
+            return !wasPassed && wasSwallowed;
+        }
+
+        bool KeyDown(int vk)
+        {
+            int k = vk;
+            if (S.SwapCaretAngle) k = vk == VK.Oem5 ? VK.Oem102 : vk == VK.Oem102 ? VK.Oem5 : vk;
+            if (Special(k, swallowed.Contains(vk))) { swallowed.Add(vk); return true; }
+            if (k != vk) { Key(k, true); remapped[vk] = k; swallowed.Add(vk); return true; }
+            passed.Add(vk);
+            return false;
+        }
+
+        bool Special(int k, bool repeat)
+        {
+            if (altTab) { if (k != VK.Tab) return false; Tap(VK.Tab); return true; }
+
+            if (fnHeld)
+            {
+                int t = k == VK.Left ? VK.Home : k == VK.Right ? VK.End : k == VK.Up ? VK.PgUp : k == VK.Down ? VK.PgDn
+                      : k == VK.Back ? VK.Del : k == VK.Enter ? VK.Ins : 0;
+                if (t != 0) { Tap(t); return true; }
+            }
+            if (k >= VK.F1 && k <= VK.F12)
+                return os.Count == 0 && (S.MediaFirst && !(S.GameFKeys && FullScreen)) != fnHeld && TopRow(k - VK.F1 + 1, repeat);
+
+            if (cmdHeld.Count > 0) return CmdCombo(k, repeat);
+
+            bool ctrl = os.Contains(VK.LCtrl) || os.Contains(VK.RCtrl);
+            if (os.Contains(VK.LAlt) && !ctrl)
+            {
+                if (S.TextNavigation && (k == VK.Left || k == VK.Right || k == VK.Back))
+                { Chord(k, true, VK.LCtrl); return true; }
+                if (optHeld.Count > 0)
+                {
+                    char c = GermanChar(k, Shift());
+                    if (c != '\0') { Chord(c); return true; }
+                }
+            }
+            return false;
+        }
+
+        bool TopRow(int n, bool repeat)
+        {
+            if (n == 1) { Do(AppAction.BrightnessDown); return true; }
+            if (n == 2) { Do(AppAction.BrightnessUp); return true; }
+            if (n == 11) { Tap(VK.VolDown); return true; }
+            if (n == 12) { Tap(VK.VolUp); return true; }
+            if (repeat) return true;
+            switch (n)
+            {
+                case 3: Chord(VK.Tab, false, VK.LWin); break;   // Task View
+                case 4: Chord('S', false, VK.LWin); break;      // Search
+                case 5: Chord('H', false, VK.LWin); break;      // Dictation
+                case 6: Chord('N', false, VK.LWin); break;      // Notifications / focus
+                case 7: Tap(VK.Prev); break;
+                case 8: Tap(VK.Play); break;
+                case 9: Tap(VK.Next); break;
+                case 10: Tap(VK.Mute); break;
+            }
+            return true;
+        }
+
+        bool CmdCombo(int k, bool repeat)
+        {
+            if (ctrlWin) return false; // with the Windows key held, Cmd is plain Ctrl (e.g. Ctrl+Win+arrows)
+            if (k == VK.Tab)
+            {
+                altTab = true;
+                if (os.Contains(VK.LCtrl)) Mod(VK.LCtrl, false);
+                if (!os.Contains(VK.LAlt)) Mod(VK.LAlt, true);
+                Tap(VK.Tab);
+                return true;
+            }
+            if (S.TextNavigation)
+            {
+                if (k == VK.Left) { Chord(VK.Home, true); return true; }
+                if (k == VK.Right) { Chord(VK.End, true); return true; }
+                if (k == VK.Up) { Chord(VK.Home, true, VK.LCtrl); return true; }
+                if (k == VK.Down) { Chord(VK.End, true, VK.LCtrl); return true; }
+            }
+            bool shift = Shift();
+            if (k == VK.Space) { if (!repeat) Chord('S', false, VK.LWin); return true; }
+            if (k == 'Q' && physLCtrl) { if (!repeat) Do(AppAction.Lock); return true; }
+            if (k == 'Q' && !shift) { if (!repeat) Chord(VK.F4, false, VK.LAlt); return true; }
+            if (k == 'M' && !shift) { if (!repeat) Do(AppAction.Minimize); return true; }
+            if (shift && k == '3') { if (!repeat) Chord(VK.PrtSc, false, VK.LWin); return true; }
+            if (shift && k == '4') { if (!repeat) Chord('S', false, VK.LWin, VK.LShift); return true; }
+            if (shift && k == '5') { if (!repeat) Chord('R', false, VK.LWin, VK.LShift); return true; }
+            return false;
+        }
+
+        static char GermanChar(int k, bool shift)
+        {
+            if (shift)
+                switch (k)
+                {
+                    case '7': return '\\';
+                    case '2': return '\u201D';
+                    case VK.Minus: return '\u2014';
+                    default: return '\0';
+                }
+            switch (k)
+            {
+                case 'L': return '@';
+                case 'E': return '\u20AC';
+                case 'N': return '~';
+                case '5': return '[';
+                case '6': return ']';
+                case '7': return '|';
+                case '8': return '{';
+                case '9': return '}';
+                case '0': return '\u2260';
+                case '2': return '\u201C';
+                case VK.Oem5: return '\u201E';
+                case VK.Minus: return '\u2013';
+                case VK.Period: return '\u2026';
+                case 'G': return '\u00A9';
+                case 'R': return '\u00AE';
+                case 'M': return '\u00B5';
+                case 'P': return '\u03C0';
+                default: return '\0';
+            }
+        }
+
+        // ---- output helpers ----
+
+        bool Shift() { return os.Contains(VK.LShift) || os.Contains(VK.RShift); }
+        void Track(int vk, bool down) { if (down) os.Add(vk); else os.Remove(vk); }
+        void Key(int vk, bool down) { o.Add(new Out { Kind = OutKind.Key, Vk = vk, Down = down }); }
+        void Mod(int vk, bool down) { Key(vk, down); Track(vk, down); }
+        void Tap(int vk) { Key(vk, true); Key(vk, false); }
+        void Do(AppAction a) { o.Add(new Out { Kind = OutKind.Action, Action = a }); }
+        static bool IsShift(int m) { return m == VK.LShift || m == VK.RShift; }
+        static bool OpensMenu(int m) { return m == VK.LAlt || m == VK.RAlt || m == VK.LWin || m == VK.RWin; }
+
+        void Chord(int vk, bool keepShift, params int[] mods)
+        { Chord(delegate { Tap(vk); }, keepShift, mods); }
+
+        void Chord(char c)
+        {
+            Chord(delegate
+            {
+                o.Add(new Out { Kind = OutKind.Char, Ch = c, Down = true });
+                o.Add(new Out { Kind = OutKind.Char, Ch = c, Down = false });
+            }, false);
+        }
+
+        // Sends something with exactly the given modifiers, then restores the previous state.
+        void Chord(Action send, bool keepShift, params int[] mods)
+        {
+            List<int> release = new List<int>(), press = new List<int>();
+            foreach (int m in os)
+                if (Array.IndexOf(mods, m) < 0 && !(keepShift && IsShift(m))) release.Add(m);
+            foreach (int m in mods)
+                if (!os.Contains(m)) press.Add(m);
+            bool mask = release.Exists(OpensMenu);
+            if (mask) Tap(VK.Mask);
+            foreach (int m in release) Key(m, false);
+            foreach (int m in press) Key(m, true);
+            send();
+            foreach (int m in press) Key(m, false);
+            foreach (int m in release) Key(m, true);
+            if (mask) Tap(VK.Mask);
+        }
+    }
+}
