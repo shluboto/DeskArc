@@ -23,7 +23,7 @@ static class ScrollDriver
     public static readonly string LogFile = Path.Combine(Data, "driver.log");
 
     // Raise this when the driver setup or the repair changes: only then does an update need admin rights.
-    const int Level = 1;
+    const int Level = 2;
     const string LevelKey = "SOFTWARE\\MagicBridge";
 
     static void Log(string s)
@@ -99,10 +99,24 @@ static class ScrollDriver
     }
 
     // Started by the scheduled task after the mouse was paired again, which makes Windows forget the filter.
+    // Windows deletes a mouse's settings when it is paired again, with the scroll filter. So the filter is also written ahead, for
+    // every Apple mouse seen here before: when the mouse comes back, Windows should find it and need no restart.
     public static void Repair()
     {
         if (!FileOk()) { Log("repair: driver missing"); return; }
-        foreach (string id in Mice())
+        string known = Path.Combine(Data, "mice.txt");
+        List<string> mice = Mice(), seen = File.Exists(known) ? new List<string>(File.ReadAllLines(known)) : new List<string>();
+        foreach (string id in mice) if (!seen.Contains(id)) seen.Add(id);
+        Directory.CreateDirectory(Data); File.WriteAllLines(known, seen.ToArray());
+        foreach (string id in seen)
+            if (!mice.Contains(id))
+                try
+                {
+                    using (RegistryKey k = Registry.LocalMachine.CreateSubKey(Enum + id)) k.SetValue("LowerFilters", new string[] { Service }, RegistryValueKind.MultiString);
+                    Log("repair: filter prepared: " + id);
+                }
+                catch (Exception e) { Log("repair: couldn't prepare " + id + ": " + e.Message); }
+        foreach (string id in mice)
             if (AddFilter(id)) { Log("repair: filter added: " + id); try { Restart(id); Log("repair: mouse restarted"); } catch (Exception e) { Log("repair: restart failed: " + e.Message); } }
     }
 

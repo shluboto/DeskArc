@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.6.0.0")]
 
 namespace MagicBridge
 {
@@ -97,7 +97,7 @@ namespace MagicBridge
             Native.SoftDimActive = delegate { return dimmer.Active; };
             Native.SoftDim = delegate(int d) { ui.Post(delegate { dimmer.Change(d); }, null); };
             switcher.MacMoved = delegate(string l) { ui.Post(delegate { Config.Mac = l; Config.Save(s); }, null); };
-            switcher.Scan = NetworkScan.Run; switcher.Report = delegate { return Report.Text(switcher, false); };
+            switcher.Scan = NetworkScan.Run; switcher.Prepare = delegate { Switcher.Log("scroll filter prepared: " + ScrollTask.RunAndWait(8000)); }; switcher.Report = delegate { return Report.Text(switcher, false); };
             switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
             string busy = SetSwitchKey(Hotkey.Parse(s.SwitchKey));
@@ -176,6 +176,7 @@ namespace MagicBridge
                     string r = RepairWatch.Run(
                         delegate { return radio.Paired(addr); }, delegate { return radio.Connected(addr); },
                         delegate { return switcher.Busy; }, Thread.Sleep,
+                        delegate { Switcher.Log("scroll repair: calling the mouse back: " + radio.EnableInput(addr)); },
                         delegate { ui.Post(delegate { tray.ShowBalloonTip(6000, "MagicBridge", "Scrolling is set up. Click the mouse once more to reconnect it.", ToolTipIcon.Info); }, null); });
                     Switcher.Log("scroll repair: " + r);
                 }

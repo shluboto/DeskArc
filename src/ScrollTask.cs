@@ -23,6 +23,22 @@ namespace MagicBridge
 
         public static bool Exists() { try { return Call(Folder(), "GetTask", Name) != null; } catch (Exception) { return false; } }
         public static void Run() { Call(Call(Folder(), "GetTask", Name), "Run", new object[] { null }); }
+
+        // Runs the task and waits until it has finished, up to ms. False when it isn't there or takes too long.
+        public static bool RunAndWait(int ms)
+        {
+            try
+            {
+                object task = Call(Folder(), "GetTask", Name); Call(task, "Run", new object[] { null });
+                for (int t = 0; t < ms; t += 100)
+                {
+                    System.Threading.Thread.Sleep(100);
+                    if ((int)task.GetType().InvokeMember("State", BindingFlags.GetProperty, null, task, null) != 4) return true; // 4 = running
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
         public static void Delete(string name) { try { Call(Folder(), "DeleteTask", name, 0); } catch (Exception) { } }
 
         // Runs as SYSTEM. Signed-in users may start the task but not change it.

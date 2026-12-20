@@ -59,6 +59,10 @@ Check 'scroll filter' ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirel
 As-System "delete `"HKLM\$mouse`" /v LowerFilters /f"
 Start-ScheduledTask 'MagicBridge mouse repair'; Check 'repaired' (Wait-For { (Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse' })
 
+# Windows deletes the mouse when it is paired again; the filter is written ahead for its return
+As-System "delete `"HKLM\$mouse`" /f"; Check 'pretend mouse removed' (-not (Test-Path "HKLM:\$mouse"))
+Start-ScheduledTask 'MagicBridge mouse repair'; Check 'filter prepared for its return' (Wait-For { (Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse' })
+
 # update, as the app does it; "Start with Windows" was switched off before
 Remove-ItemProperty $run MagicBridge; $old = (Get-Process MagicBridge).Id
 $code = Run-Setup '/quiet'; Check "quiet update, code $code" ($code -eq 0)
