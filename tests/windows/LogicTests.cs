@@ -27,15 +27,21 @@ static class MouseTests
 
 static class RepairWatchTests
 {
-    static void T(string want, Func<int, bool> connected, Func<int, bool> switching = null, Func<int, bool> paired = null)
+    // connected(t, calls): whether the mouse is there t ms after the repair began, after the PC called it back that often
+    static void T(string want, Func<int, int, bool> connected, Func<int, bool> switching = null, Func<int, bool> paired = null)
     {
-        int t = 0, asked = 0; string r = RepairWatch.Run(() => paired == null || paired(t), () => connected(t), () => switching != null && switching(t), ms => t += ms, () => asked++);
-        Check.Same("repair", r + "|" + asked, want);
+        int t = 0, asked = 0, calls = 0; string r = RepairWatch.Run(() => paired == null || paired(t), () => connected(t, calls), () => switching != null && switching(t), ms => t += ms, () => calls++, () => asked++);
+        Check.Same("repair", r + "|asked " + asked, want);
     }
     public static void Run()
     {
-        T("mouse stayed connected|0", t => true); T("mouse reconnected after 2 s|0", t => t < 4000 || t >= 6000); T("mouse reconnected after 20 s, asked for a click|1", t => t < 4000 || t >= 24000);
-        T("mouse not back after 180 s|1", t => false); T("stopped, the mouse is moving to the other computer|0", t => true, t => t > 1000); T("stopped, the mouse is moving to the other computer|0", t => false, null, t => t < 1000);
+        T("mouse stayed connected|asked 0", (t, c) => true);
+        T("mouse reconnected after 0.5 s, called back 1x|asked 0", (t, c) => t < 4000 || c > 0);
+        T("mouse reconnected after 3 s, called back 2x|asked 0", (t, c) => t < 4000 || c > 1);
+        T("mouse reconnected after 20 s, called back 2x, asked for a click|asked 1", (t, c) => t < 4000 || t >= 24000);
+        T("mouse not back after 180 s|asked 1", (t, c) => false);
+        T("stopped, the mouse is moving to the other computer|asked 0", (t, c) => true, t => t > 1000);
+        T("stopped, the mouse is moving to the other computer|asked 0", (t, c) => false, null, t => t < 1000);
     }
 }
 

@@ -18,6 +18,7 @@ namespace MagicBridge
         public Action<int> Wait = Thread.Sleep;
         public Func<string[]> Scan = delegate { return new string[0]; };
         public Func<string> Report = delegate { return ""; };
+        public Action Prepare = delegate { }; // before pairing: lets Windows keep the scroll filter (ScrollDriver.Repair)
         public readonly IRadio Radio;
 
         public Switcher(IRadio radio, Action<string, bool> notify, Action released)
@@ -50,7 +51,7 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        public const string Version = "2.5.1";
+        public const string Version = "2.6.0";
 
         // ---- finding the Mac again when its address changes ----
         // Another computer only counts as "the Mac" if it proves that it knows the key.
@@ -178,6 +179,9 @@ namespace MagicBridge
         // Connects the devices to the PC; returns the ones that didn't connect.
         List<ulong> GrabAll(List<ulong> d)
         {
+            // The Mac had them until now, so a pairing left on this PC is out of date.
+            foreach (ulong a in d) if (!Radio.Connected(a)) Log("drop old pairing " + a.ToString("X12") + ": " + Radio.Release(a));
+            Prepare();
             List<ulong> failed = new List<ulong>();
             foreach (ulong a in d) if (!Pairing.Grab(Radio, a, 40, Log, Wait)) failed.Add(a);
             if (failed.Count == 0) notify(d.Count > 1 ? "Keyboard and mouse are on the PC." : "Connected to the PC.", false);
@@ -226,8 +230,6 @@ namespace MagicBridge
         {
             List<ulong> d = Devices(m);
             if (d.Count == 0) { Run(m, "fail", 12); return; }
-            // The Mac had them until now, so a pairing left on this PC is out of date.
-            foreach (ulong a in d) if (!Radio.Connected(a)) Log("drop old pairing " + a.ToString("X12") + ": " + Radio.Release(a));
             List<ulong> failed = GrabAll(d);
             foreach (ulong a in failed) Radio.Release(a);
             Run(m, failed.Count == 0 ? "ok" : "fail " + Address.Join(failed), 12);
