@@ -14,16 +14,16 @@ class DriverWindow : Form
     // near = the folder of the setup program, where a saved copy is looked for first
     public DriverWindow(string near)
     {
-        Text = "MagicBridge Setup"; ClientSize = new Size(500, 236); StartPosition = FormStartPosition.CenterScreen; TopMost = true; BackColor = Color.White;
+        Text = "MagicBridge Setup"; ClientSize = new Size(500, 272); StartPosition = FormStartPosition.CenterScreen; TopMost = true; BackColor = Color.White;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; Font = new Font("Segoe UI", 9.75f);
-        Label t = new Label(); t.SetBounds(20, 16, 460, 76);
+        Label t = new Label(); t.SetBounds(20, 16, 460, 112);
         t.Text = "Scrolling with the Magic Mouse needs Apple's driver, which is not on this PC yet.\n\nDo you have the file " + ScrollDriver.FileName + "? Choose it here. Otherwise setup can download it.";
-        path.SetBounds(20, 100, 356, 26); path.TextChanged += delegate { Look(); };
-        Button browse = new Button(); browse.Text = "Browse..."; browse.SetBounds(384, 98, 96, 29); browse.Click += delegate { Browse(); };
-        state.SetBounds(20, 134, 460, 40);
-        use.Text = "Use this file"; use.SetBounds(140, 186, 112, 32); use.Click += delegate { End(Choice.File); };
-        download.Text = "Download"; download.SetBounds(260, 186, 106, 32); download.Click += delegate { End(Choice.Download); };
-        Button skip = new Button(); skip.Text = "Skip"; skip.SetBounds(374, 186, 106, 32); skip.Click += delegate { End(Choice.Skip); };
+        path.SetBounds(20, 136, 356, 26); path.TextChanged += delegate { Look(); };
+        Button browse = new Button(); browse.Text = "Browse..."; browse.SetBounds(384, 134, 96, 29); browse.Click += delegate { Browse(); };
+        state.SetBounds(20, 170, 460, 40);
+        use.Text = "Use this file"; use.SetBounds(140, 222, 112, 32); use.Click += delegate { End(Choice.File); };
+        download.Text = "Download"; download.SetBounds(260, 222, 106, 32); download.Click += delegate { End(Choice.Download); };
+        Button skip = new Button(); skip.Text = "Skip"; skip.SetBounds(374, 222, 106, 32); skip.Click += delegate { End(Choice.Skip); };
         Controls.AddRange(new Control[] { t, path, browse, state, use, download, skip }); CancelButton = skip;
         foreach (string d in new string[] { near, System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads") })
             if (path.Text == "" && ScrollDriver.IsDriver(System.IO.Path.Combine(d, ScrollDriver.FileName))) path.Text = System.IO.Path.Combine(d, ScrollDriver.FileName);
