@@ -1,8 +1,8 @@
-// KeyBridge - remapping logic. No Windows calls in here, so it can be tested anywhere.
+// MagicBridge - remapping logic. No Windows calls in here, so it can be tested anywhere.
 using System;
 using System.Collections.Generic;
 
-namespace KeyBridge
+namespace MagicBridge
 {
     public static class VK
     {

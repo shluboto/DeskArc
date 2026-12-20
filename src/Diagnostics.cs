@@ -1,4 +1,4 @@
-// KeyBridge - shows what the Apple devices send. Reads only; never records which letter or digit was typed.
+// MagicBridge - shows what the Apple devices send. Reads only; never records which letter or digit was typed.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -7,7 +7,7 @@ using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace KeyBridge
+namespace MagicBridge
 {
     class Diagnostics : Form
     {
@@ -18,7 +18,7 @@ namespace KeyBridge
 
         public Diagnostics()
         {
-            Text = "KeyBridge diagnostics"; ClientSize = new Size(760, 520); StartPosition = FormStartPosition.CenterScreen;
+            Text = "MagicBridge diagnostics"; ClientSize = new Size(760, 520); StartPosition = FormStartPosition.CenterScreen;
             box.Multiline = true; box.ReadOnly = true; box.ScrollBars = ScrollBars.Vertical; box.Dock = DockStyle.Fill;
             box.Font = new Font("Consolas", 9); box.BackColor = Color.White;
             Button copy = new Button(); copy.Text = "Copy everything"; copy.Dock = DockStyle.Bottom; copy.Height = 36; copy.TabStop = false;
@@ -29,7 +29,7 @@ namespace KeyBridge
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            Say("KeyBridge " + Switcher.Version + " on " + Environment.OSVersion.Version + ", " + Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")
+            Say("MagicBridge " + Switcher.Version + " on " + Environment.OSVersion.Version + ", " + Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE")
                 + ", input language " + InputLanguage.CurrentInputLanguage.Culture.Name);
             foreach (string d in new string[] { "applewirelessmouse", "AppleKeyboardMagic2", "keymagic2", "keymagic", "MagicMouse" })
                 using (RegistryKey k = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\" + d))

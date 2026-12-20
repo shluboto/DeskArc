@@ -1,7 +1,7 @@
-// KeyBridge - the scroll repair restarts the mouse, which often stays disconnected until it is clicked.
+// MagicBridge - the scroll repair restarts the mouse, which often stays disconnected until it is clicked.
 using System;
 
-namespace KeyBridge
+namespace MagicBridge
 {
     public static class RepairWatch
     {

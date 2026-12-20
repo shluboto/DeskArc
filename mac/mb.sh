@@ -1,20 +1,20 @@
 #!/bin/bash
-# KeyBridge, Mac side: moves the Magic Keyboard/Mouse between this Mac and the PC. EXPERIMENTAL.
-# Installed and updated by "Install KeyBridge" (KeyBridge.dmg). Used by KeyBridge Helper and the PC.
-#   kb.sh to-pc            hand the devices to the PC (F16, or the KB menu)
-#   kb.sh report | check   diagnosis for the KB menu
-#   kb.sh grab | release | status | devices | paired
+# MagicBridge, Mac side: moves the Magic Keyboard/Mouse between this Mac and the PC. EXPERIMENTAL.
+# Installed and updated by "Install MagicBridge" (MagicBridge.dmg). Used by MagicBridge Helper and the PC.
+#   mb.sh to-pc            hand the devices to the PC (F16, or the MB menu)
+#   mb.sh report | check   diagnosis for the MB menu
+#   mb.sh grab | release | status | devices | paired
 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
-[ -n "$KB_TEST_PATH" ] && [ -z "$SSH_CONNECTION" ] && PATH="$KB_TEST_PATH:$PATH"
-D="$HOME/.keybridge"; mkdir -p "$D"; chmod 700 "$D"
+[ -n "$MB_TEST_PATH" ] && [ -z "$SSH_CONNECTION" ] && PATH="$MB_TEST_PATH:$PATH"
+D="$HOME/.magicbridge"; mkdir -p "$D"; chmod 700 "$D"
 CONF="$D/devices"; TAKE="$D/take"; HELD="$D/held"; ACK="$D/ack"; PC="$D/pc-online"
-ACK_WAIT=${KB_ACK_WAIT:-130}
-KB_VERSION=1.0.3
+ACK_WAIT=${MB_ACK_WAIT:-130}
+MB_VERSION=1.1.0
 
 say() {
   echo "$1"
   echo "$(date '+%F %T') $1" >> "$D/log"
-  command -v osascript >/dev/null && osascript -e "display notification \"$1\" with title \"KeyBridge\"" >/dev/null 2>&1
+  command -v osascript >/dev/null && osascript -e "display notification \"$1\" with title \"MagicBridge\"" >/dev/null 2>&1
   return 0
 }
 log() { echo "$(date '+%F %T') $*" >> "$D/log"; }
@@ -32,21 +32,21 @@ limited() {
 
 ids() { [ -f "$CONF" ] && cut -d' ' -f1 "$CONF"; }
 # macOS only lets an app in the login session use Bluetooth, not a Remote Login session.
-# So every Bluetooth call goes to "KeyBridge Helper", a tiny app that runs this script with KB_HELPER=1.
+# So every Bluetooth call goes to "MagicBridge Helper", a tiny app that runs this script with MB_HELPER=1.
 MAC_RE='^[0-9a-fA-F]{2}([-:][0-9a-fA-F]{2}){5}$'
 blue() {
-  if [ -n "$KB_HELPER" ]; then command blueutil "$@"; return; fi
+  if [ -n "$MB_HELPER" ]; then command blueutil "$@"; return; fi
   local id="$$.$RANDOM" n=0 r
   printf '%s\n' "$@" > "$D/req.$id.tmp" && mv "$D/req.$id.tmp" "$D/req.$id"
   while [ ! -f "$D/resp.$id" ]; do
     sleep 0.1; n=$((n+1))
-    if [ $n -ge ${KB_BLUE_WAIT:-500} ]; then rm -f "$D/req.$id"; echo "KeyBridge Helper is not running" >&2; return 99; fi
+    if [ $n -ge ${MB_BLUE_WAIT:-500} ]; then rm -f "$D/req.$id"; echo "MagicBridge Helper is not running" >&2; return 99; fi
   done
   r=$(head -n1 "$D/resp.$id"); tail -n +2 "$D/resp.$id"; rm -f "$D/resp.$id"
   return "${r:-1}"
 }
 
-# Run by KeyBridge Helper several times a second: answers pending Bluetooth requests.
+# Run by MagicBridge Helper several times a second: answers pending Bluetooth requests.
 serve() {
   local f id out rc a
   for f in "$D"/req.*; do
@@ -79,11 +79,11 @@ limited_out() {
 connected() { [ "$(blue --is-connected "$1" 2>/dev/null)" = 1 ]; }
 
 status() {
-  local p; p=$(KB_BLUE_WAIT=50 blue --power 2>&1)
-  [ $? = 99 ] && { pgrep -x KeyBridgeHelper >/dev/null && { echo "KeyBridge Helper is busy with another switch, try again in a minute"; return 1; }
-    echo "KeyBridge Helper is not running (log out and in, or open Install KeyBridge again)"; return 1; }
-  [ "$p" = 1 ] || { echo "Bluetooth is off, or KeyBridge Helper is not allowed to use it (System Settings > Privacy > Bluetooth)"; return 1; }
-  [ -s "$CONF" ] || { echo "no devices chosen yet (open Install KeyBridge again)"; return 1; }
+  local p; p=$(MB_BLUE_WAIT=50 blue --power 2>&1)
+  [ $? = 99 ] && { pgrep -x MagicBridge >/dev/null && { echo "MagicBridge Helper is busy with another switch, try again in a minute"; return 1; }
+    echo "MagicBridge Helper is not running (log out and in, or open Install MagicBridge again)"; return 1; }
+  [ "$p" = 1 ] || { echo "Bluetooth is off, or MagicBridge Helper is not allowed to use it (System Settings > Privacy > Bluetooth)"; return 1; }
+  [ -s "$CONF" ] || { echo "no devices chosen yet (open Install MagicBridge again)"; return 1; }
   echo READY
 }
 
@@ -101,7 +101,7 @@ release() {
 }
 
 grab() {
-  local i all=1 end=$((SECONDS + ${KB_GRAB_WAIT:-75})) list failed=""
+  local i all=1 end=$((SECONDS + ${MB_GRAB_WAIT:-75})) list failed=""
   list=$(pick "$@")
   echo "grab $$" > "$D/owner"
   while [ $SECONDS -lt $end ]; do
@@ -151,7 +151,7 @@ cabled() { ioreg -p IOUSB -w0 | grep -oE 'Magic (Keyboard|Mouse|Trackpad)' | sor
 
 to_pc() {
   local n=0 cable mine
-  echo "$(date '+%F %T') to-pc started (by ${KB_FROM:-$(ps -o comm= -p $PPID 2>/dev/null)})" >> "$D/log"
+  echo "$(date '+%F %T') to-pc started (by ${MB_FROM:-$(ps -o comm= -p $PPID 2>/dev/null)})" >> "$D/log"
   status >/dev/null || { say "Not ready: $(status)"; return 1; }
   pc_online || { say "The PC isn't reachable. Nothing was changed."; return 1; }
   cable=$(cabled)
@@ -171,8 +171,8 @@ to_pc() {
   esac
 }
 
-# Paired devices as "address name" lines (asks KeyBridge Helper).
-paired() { KB_BLUE_WAIT=100 blue --paired | sed -E 's/^address: ([0-9a-fA-F-]+),.*name: "([^"]*)".*/\1 \2/'; }
+# Paired devices as "address name" lines (asks MagicBridge Helper).
+paired() { MB_BLUE_WAIT=100 blue --paired | sed -E 's/^address: ([0-9a-fA-F-]+),.*name: "([^"]*)".*/\1 \2/'; }
 
 setup() {
   paired > "$D/found"
@@ -191,11 +191,11 @@ setup() {
   rm -f "$D/found"; echo "Saved:"; cat "$CONF"
 }
 
-# Short check for the KB menu.
+# Short check for the MB menu.
 check() {
   local s; s=$(status 2>&1)
   echo "Mac: $s"
-  if pc_online; then echo "PC: connected"; else echo "PC: not connected (is it on, and is KeyBridge running there?)"; fi
+  if pc_online; then echo "PC: connected"; else echo "PC: not connected (is it on, and is MagicBridge running there?)"; fi
   [ -s "$CONF" ] && { echo "Devices:"; while read -r a n; do echo "  $n: $( [ "$(blue --is-connected "$a" 2>/dev/null)" = 1 ] && echo on this Mac || echo not on this Mac)"; done < "$CONF"; }
 }
 
@@ -203,100 +203,101 @@ check() {
 report() {
   local id="r$$-$(date +%s)" n=0
   echo "$id" > "$D/report-req"
-  echo "===== KeyBridge Mac $KB_VERSION, $(date '+%F %T')"
+  echo "===== MagicBridge Mac $MB_VERSION, $(date '+%F %T')"
   echo "macOS: $(sw_vers -productVersion 2>/dev/null) ($(uname -m)), user $(whoami), address $(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)"
-  echo "helper: $(pgrep -x KeyBridgeHelper >/dev/null && echo running || echo NOT running), status: $(status 2>&1)"
-  echo "remote login: $(nc -z -G 2 localhost 22 >/dev/null 2>&1 && echo on || echo OFF), PC key: $(grep -c keybridge "$HOME/.ssh/authorized_keys" 2>/dev/null || echo 0)"
-  echo "PC listening: $(pc_online && echo yes || echo NO), listen connections: $(pgrep -f 'kb.sh ssh' | wc -l | tr -d ' ')"
+  echo "helper: $(pgrep -x MagicBridge >/dev/null && echo running || echo NOT running), status: $(status 2>&1)"
+  echo "remote login: $(nc -z -G 2 localhost 22 >/dev/null 2>&1 && echo on || echo OFF), PC key: $(grep -c magicbridge "$HOME/.ssh/authorized_keys" 2>/dev/null || echo 0)"
+  echo "PC listening: $(pc_online && echo yes || echo NO), listen connections: $(pgrep -f 'mb.sh ssh' | wc -l | tr -d ' ')"
   echo "devices:"; while read -r a nm; do echo "  $a $nm: connected=$(blue --is-connected "$a" 2>/dev/null)"; done < "$CONF"
   echo "--- Mac log"; tail -40 "$D/log" 2>/dev/null | grep -v '^$'
   while [ $n -lt 200 ]; do [ "$(head -1 "$D/pc-report.txt" 2>/dev/null)" = "$id" ] && break; sleep 0.1; n=$((n+1)); done
   echo
   if [ "$(head -1 "$D/pc-report.txt" 2>/dev/null)" = "$id" ]; then tail -n +2 "$D/pc-report.txt"
   else
-    echo "===== PC: no answer (is it on, and is KeyBridge running there?)"
+    echo "===== PC: no answer (is it on, and is MagicBridge running there?)"
     [ -f "$D/pc-report.txt" ] && { echo "last PC report ($(head -1 "$D/pc-report.txt")):"; tail -n +2 "$D/pc-report.txt"; }
   fi
   rm -f "$D/report-req"
 }
 
-# Newest "KeyBridge*.dmg" in Downloads: installs it without questions (the KB menu's update item).
+# Newest "MagicBridge*.dmg" in Downloads: installs it without questions (the MB menu's update item).
 update() {
   local dmg mnt
-  dmg=$(ls -t "$HOME"/Downloads/KeyBridge*.dmg 2>/dev/null | head -1)
-  [ -n "$dmg" ] || { echo "No KeyBridge.dmg in Downloads. Download the newest one from the chat first."; return 1; }
-  mnt=$(mktemp -d /tmp/keybridge.XXXX)
+  dmg=$(ls -t "$HOME"/Downloads/MagicBridge*.dmg 2>/dev/null | head -1)
+  [ -n "$dmg" ] || { echo "No MagicBridge.dmg in Downloads. Download the newest one from the chat first."; return 1; }
+  mnt=$(mktemp -d /tmp/magicbridge.XXXX)
   hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null 2>&1 || { echo "Couldn't open $dmg"; return 1; }
   rm -rf "$D/update"; mkdir -p "$D/update"
-  cp -R "$mnt/Install KeyBridge.app" "$D/update/" 2>/dev/null
+  cp -R "$mnt/Install MagicBridge.app" "$D/update/" 2>/dev/null
   hdiutil detach "$mnt" >/dev/null 2>&1; rmdir "$mnt" 2>/dev/null
-  [ -x "$D/update/Install KeyBridge.app/Contents/MacOS/install" ] || { echo "That disk image doesn't contain Install KeyBridge."; return 1; }
-  # runs on its own, because it may restart KeyBridge Helper (which started this)
-  nohup "$D/update/Install KeyBridge.app/Contents/MacOS/install" --update > "$D/update.log" 2>&1 &
+  [ -x "$D/update/Install MagicBridge.app/Contents/MacOS/install" ] || { echo "That disk image doesn't contain Install MagicBridge."; return 1; }
+  # runs on its own, because it may restart MagicBridge Helper (which started this)
+  nohup "$D/update/Install MagicBridge.app/Contents/MacOS/install" --update > "$D/update.log" 2>&1 &
   echo "Installing $(basename "$dmg")..."
 }
 
 trust() {
-  case "$1" in "ssh-ed25519 "*) ;; *) echo "That doesn't look like a KeyBridge key"; return 1;; esac
+  case "$1" in "ssh-ed25519 "*) ;; *) echo "That doesn't look like a MagicBridge key"; return 1;; esac
   [ "$(printf '%s' "$1" | wc -l)" -eq 0 ] || { echo "The key must be a single line"; return 1; }
   mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
   local f="$HOME/.ssh/authorized_keys"
   [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && echo >> "$f"
-  grep -qF "$1" "$f" 2>/dev/null || echo "restrict,command=\"\$HOME/.keybridge/kb.sh ssh\" $1" >> "$f"
-  chmod 600 "$f"; echo "The PC may now run KeyBridge commands on this Mac, and nothing else."
+  grep -qF "$1" "$f" 2>/dev/null || echo "restrict,command=\"\$HOME/.magicbridge/mb.sh ssh\" $1" >> "$f"
+  chmod 600 "$f"; echo "The PC may now run MagicBridge commands on this Mac, and nothing else."
 }
 
 install() {
-  cp "$0" "$D/kb.sh"; chmod 755 "$D/kb.sh"; echo "Installed as ~/.keybridge/kb.sh"
-  [ -f "$(dirname "$0")/KeyBridgeHelper.swift" ] && cp "$(dirname "$0")/KeyBridgeHelper.swift" "$D/"
+  cp "$0" "$D/mb.sh"; chmod 755 "$D/mb.sh"; echo "Installed as ~/.magicbridge/mb.sh"
+  [ -f "$(dirname "$0")/MagicBridgeHelper.swift" ] && cp "$(dirname "$0")/MagicBridgeHelper.swift" "$D/"
   [ -s "$CONF" ] && grep -q . "$CONF" && [ "$(wc -l < "$CONF")" -ge 2 ] && { echo "Devices already set up:"; sed 's/^[^ ]* /  /' "$CONF"; return 0; }
   setup
 }
 
-# The helper app: a small native app built here from KeyBridgeHelper.swift. It controls Bluetooth
+# The helper app: a small native app built here from MagicBridgeHelper.swift. It controls Bluetooth
 # itself, because macOS doesn't pass an app's Bluetooth permission on to tools it starts.
 helper() {
-  local app="$HOME/Applications/KeyBridge Helper.app" plist="$HOME/Library/LaunchAgents/com.keybridge.helper.plist"
-  local src="$D/KeyBridgeHelper.swift"
-  [ -f "$src" ] || { echo "KeyBridgeHelper.swift is missing - run Install-Mac.command again."; return 1; }
+  # the program is called MagicBridge: macOS cuts process names to 16 characters, so pgrep -x needs a short one
+  local app="$HOME/Applications/MagicBridge Helper.app" plist="$HOME/Library/LaunchAgents/com.magicbridge.helper.plist"
+  local src="$D/MagicBridgeHelper.swift"
+  [ -f "$src" ] || { echo "MagicBridgeHelper.swift is missing - open Install MagicBridge again."; return 1; }
   if ! xcode-select -p >/dev/null 2>&1 || ! xcrun --find swiftc >/dev/null 2>&1; then
     echo "The Swift compiler is needed once to build the helper."
-    echo "Run:  xcode-select --install   , then run Install-Mac.command again."
+    echo "Run:  xcode-select --install   , then open Install MagicBridge again."
     return 1
   fi
-  if [ -x "$app/Contents/MacOS/KeyBridgeHelper" ] && cmp -s "$src" "$app/Contents/Resources/source.swift"; then
-    echo "KeyBridge Helper is up to date."; pgrep -x KeyBridgeHelper >/dev/null || open -a "$app"; return 0
+  if [ -x "$app/Contents/MacOS/MagicBridge" ] && cmp -s "$src" "$app/Contents/Resources/source.swift"; then
+    echo "MagicBridge Helper is up to date."; pgrep -x MagicBridge >/dev/null || open -a "$app"; return 0
   fi
   mkdir -p "$HOME/Applications" "$HOME/Library/LaunchAgents"
-  osascript -e 'tell application "KeyBridge Helper" to quit' >/dev/null 2>&1
-  pkill -x KeyBridgeHelper 2>/dev/null; sleep 1
+  osascript -e 'tell application "MagicBridge Helper" to quit' >/dev/null 2>&1
+  pkill -x MagicBridge 2>/dev/null; sleep 1
   rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
-  echo "Building KeyBridge Helper (takes a moment)..."
-  xcrun swiftc -O -swift-version 5 -framework IOBluetooth -framework AppKit -framework Carbon -o "$app/Contents/MacOS/KeyBridgeHelper" "$src" 2> "$D/build.log" || {
-    echo "Building failed. Details: ~/.keybridge/build.log"
+  echo "Building MagicBridge Helper (takes a moment)..."
+  xcrun swiftc -O -swift-version 5 -framework IOBluetooth -framework AppKit -framework Carbon -o "$app/Contents/MacOS/MagicBridge" "$src" 2> "$D/build.log" || {
+    echo "Building failed. Details: ~/.magicbridge/build.log"
     grep -q -i license "$D/build.log" && echo "Xcode's license must be accepted first:  sudo xcodebuild -license accept"
     return 1; }
   cat > "$app/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.keybridge.helper</string>
-<key>CFBundleName</key><string>KeyBridge Helper</string>
-<key>CFBundleExecutable</key><string>KeyBridgeHelper</string>
+<key>CFBundleIdentifier</key><string>com.magicbridge.helper</string>
+<key>CFBundleName</key><string>MagicBridge Helper</string>
+<key>CFBundleExecutable</key><string>MagicBridge</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSUIElement</key><true/>
-<key>NSBluetoothAlwaysUsageDescription</key><string>KeyBridge moves your Magic Keyboard and Mouse between this Mac and your PC.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>MagicBridge moves your Magic Keyboard and Mouse between this Mac and your PC.</string>
 </dict></plist>
 P
   mkdir -p "$app/Contents/Resources"; cp "$src" "$app/Contents/Resources/source.swift"
   codesign --force -s - "$app" 2>/dev/null
-  tccutil reset BluetoothAlways com.keybridge.helper >/dev/null 2>&1   # forget the permission of the old helper
+  tccutil reset BluetoothAlways com.magicbridge.helper >/dev/null 2>&1   # forget the permission of the old helper
   cat > "$plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>com.keybridge.helper</string>
+<key>Label</key><string>com.magicbridge.helper</string>
 <key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-a</string><string>$app</string></array>
 <key>RunAtLoad</key><true/>
 </dict></plist>
@@ -313,7 +314,7 @@ run() {
     "grab "*) set -f; grab ${1#grab }; set +f;;
     "release "*) set -f; release ${1#release }; set +f;;
     listen) listen;; ok|fail|"fail "*) echo "$1" > "$ACK";;
-    serve) [ -n "$KB_HELPER" ] && serve;;
+    serve) [ -n "$MB_HELPER" ] && serve;;
     *) return 2;;
   esac
 }
@@ -321,7 +322,7 @@ run() {
 case "$1" in
   ssh) run "$SSH_ORIGINAL_COMMAND" || exit $?;;
   install) install;; setup) setup;; helper) helper;; trust) trust "$2";; to-pc) to_pc;;
-  check) check;; report) report;; update) update;; paired) paired;; version) echo "$KB_VERSION";;
-  power) KB_BLUE_WAIT=50 blue --power;;
+  check) check;; report) report;; update) update;; paired) paired;; version) echo "$MB_VERSION";;
+  power) MB_BLUE_WAIT=50 blue --power;;
   *) run "$1"; r=$?; [ $r = 2 ] && sed -n '2,7p' "$0"; exit $r;;
 esac

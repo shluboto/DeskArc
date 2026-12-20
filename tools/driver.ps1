@@ -1,4 +1,4 @@
-# KeyBridge: installs or removes Apple's Magic Mouse scroll driver (applewirelessmouse.sys).
+# MagicBridge: installs or removes Apple's Magic Mouse scroll driver (applewirelessmouse.sys).
 # Apple's unmodified, Microsoft-signed driver is downloaded from the MagicTray project
 # (github.com/LesleyMurfin/magic-mouse-v3-windows-fix, MIT) at a fixed version and checked
 # against its known SHA256. Boot settings, Fast Startup and Secure Boot are not touched.
@@ -10,10 +10,19 @@ $Service  = 'applewirelessmouse'
 $Target   = Join-Path $env:SystemRoot 'System32\drivers\applewirelessmouse.sys'
 $Url      = 'https://raw.githubusercontent.com/LesleyMurfin/magic-mouse-v3-windows-fix/ab7d56a5beabf6d413571df26fef4047697817c8/v1-binary-patch/apple-driver/applewirelessmouse.sys'
 $Sha256   = '08F33D7E3ECE2C73950A9706F1C4C9057894EAEAF1C4FB355F261F3C2333378F'
-$Data     = Join-Path $env:ProgramData 'KeyBridge'
+$Data     = Join-Path $env:ProgramData 'MagicBridge'
 $Backup   = Join-Path $Data 'lowerfilters-backup.txt'
-$Safe     = Join-Path $env:ProgramFiles 'KeyBridge'   # admin-only folder for the copy the repair task runs
-$TaskName = 'KeyBridge mouse repair'
+$Safe     = Join-Path $env:ProgramFiles 'MagicBridge'   # admin-only folder for the copy the repair task runs
+$TaskName = 'MagicBridge mouse repair'
+
+# Removes what this script set up under the app's former name, KeyBridge.
+function Remove-Old {
+    $t = 'KeyBridge mouse repair'
+    if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $t -Confirm:$false }
+    foreach ($d in (Join-Path $env:ProgramFiles 'KeyBridge'), (Join-Path $env:ProgramData 'KeyBridge')) {
+        if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
 
 New-Item -ItemType Directory -Force -Path $Data | Out-Null
 try { Start-Transcript -Path (Join-Path $Data "driver-$Mode.log") -Force | Out-Null } catch {}
@@ -56,6 +65,7 @@ function Filters([string]$id) {
 if ($Mode -eq 'uninstall') {
     Say 'Removing the Magic Mouse scroll driver...' Cyan
     if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false; Say '  Repair task removed' Green }
+    Remove-Old
     if (Test-Path $Safe) { Remove-Item -LiteralPath $Safe -Recurse -Force -ErrorAction SilentlyContinue }
     $keys = Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\BTHENUM' -ErrorAction SilentlyContinue | Get-ChildItem -ErrorAction SilentlyContinue
     foreach ($k in $keys) {
@@ -102,9 +112,12 @@ function Install-RepairTask {
     $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Safe\driver.ps1`" repair"
     $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $TaskName -Action $act -Settings $set -Principal (New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -RunLevel Highest) -Force | Out-Null
-    # Signed-in users may start (not change) the task, so KeyBridge can run it after a re-pair.
+    # Signed-in users may start (not change) the task, so MagicBridge can run it after a re-pair.
     $s = New-Object -ComObject Schedule.Service; $s.Connect()
     $s.GetFolder('\').GetTask($TaskName).SetSecurityDescriptor('D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;AU)', 0)
+    $oldBackup = Join-Path $env:ProgramData 'KeyBridge\lowerfilters-backup.txt'
+    if ((Test-Path -LiteralPath $oldBackup) -and -not (Test-Path -LiteralPath $Backup)) { Copy-Item -LiteralPath $oldBackup -Destination $Backup }
+    Remove-Old
     Say '  Automatic scroll repair set up' Green
 }
 
@@ -130,7 +143,7 @@ $needs = -not $already -or @($mice | Where-Object { (@(Filters $_.InstanceId) -n
 if ($needs) {
 Say 'Creating a restore point...'
 $rp = $true
-try { Checkpoint-Computer -Description 'Before KeyBridge mouse driver' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue }
+try { Checkpoint-Computer -Description 'Before MagicBridge mouse driver' -RestorePointType MODIFY_SETTINGS -WarningAction SilentlyContinue }
 catch { $rp = $false; Say "  Couldn't create a restore point: $($_.Exception.Message)" Yellow }
 if ($rp) { Say '  OK' Green }
 elseif (-not (Ask 'Continue without a restore point? Uninstall.cmd can still remove the driver')) { Say 'Nothing was changed.'; Finish 1 }
@@ -160,7 +173,7 @@ Set-ItemProperty $reg -Name Type -Value 1 -Type DWord
 Set-ItemProperty $reg -Name Start -Value 1 -Type DWord
 Set-ItemProperty $reg -Name ErrorControl -Value 1 -Type DWord
 Set-ItemProperty $reg -Name ImagePath -Value '\SystemRoot\System32\drivers\applewirelessmouse.sys' -Type ExpandString
-Set-ItemProperty $reg -Name DisplayName -Value 'Apple Magic Mouse scrolling (KeyBridge)' -Type String
+Set-ItemProperty $reg -Name DisplayName -Value 'Apple Magic Mouse scrolling (MagicBridge)' -Type String
 Say '  Driver registered' Green
 
 foreach ($m in $mice) {

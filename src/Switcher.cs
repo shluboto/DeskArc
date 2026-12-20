@@ -1,4 +1,4 @@
-// KeyBridge - moves the Bluetooth keyboard and mouse between this PC and a Mac. EXPERIMENTAL.
+// MagicBridge - moves the Bluetooth keyboard and mouse between this PC and a Mac. EXPERIMENTAL.
 // The PC opens an SSH connection to the Mac, so no port is opened on the PC.
 using System;
 using System.Collections.Generic;
@@ -13,7 +13,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace KeyBridge
+namespace MagicBridge
 {
     public static class Bluetooth
     {
@@ -179,7 +179,7 @@ namespace KeyBridge
         }
 
         // ---- diagnosis report ----
-        public const string Version = "1.0.3";
+        public const string Version = "1.1.0";
 
         static string Tail(string file, int n)
         {
@@ -209,7 +209,7 @@ namespace KeyBridge
                 using (RegistryKey s = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\applewirelessmouse"))
                     r.Append(s == null ? "NOT installed" : "installed");
                 r.Append(", file " + (File.Exists(Path.Combine(Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows", "System32\\drivers\\applewirelessmouse.sys")) ? "present" : "MISSING"));
-                ProcessStartInfo q = new ProcessStartInfo("schtasks.exe", "/query /tn \"KeyBridge mouse repair\"");
+                ProcessStartInfo q = new ProcessStartInfo("schtasks.exe", "/query /tn \"MagicBridge mouse repair\"");
                 q.UseShellExecute = false; q.CreateNoWindow = true; q.RedirectStandardOutput = true;
                 using (Process p = Process.Start(q)) { p.StandardOutput.ReadToEnd(); p.WaitForExit(5000); r.Append(", repair task " + (p.ExitCode == 0 ? "present" : "MISSING")); }
                 using (RegistryKey bt = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Enum\\BTHENUM"))
@@ -240,7 +240,7 @@ namespace KeyBridge
         {
             StringBuilder r = new StringBuilder();
             string m = mac;
-            r.Append("===== KeyBridge PC " + Version + ", " + DateTime.Now.ToString("s") + "\n");
+            r.Append("===== MagicBridge PC " + Version + ", " + DateTime.Now.ToString("s") + "\n");
             r.Append("Windows: " + Windows() + "\n");
             try { r.Append("settings: " + string.Join(" ", File.ReadAllLines(Path.Combine(Config.Dir, "settings.ini"))) + "\n"); } catch (Exception) { }
             int ssh = 0; foreach (Process p in Process.GetProcessesByName("ssh")) { ssh++; p.Dispose(); }
@@ -269,8 +269,8 @@ namespace KeyBridge
 
         // ---- finding the Mac again when its address changes ----
         // The Mac's SSH host key is kept under a fixed name, so a computer at another address only counts
-        // as "the Mac" if it proves it holds that key (and accepts KeyBridge's own key).
-        const string Alias = "keybridge-mac";
+        // as "the Mac" if it proves it holds that key (and accepts MagicBridge's own key).
+        const string Alias = "magicbridge-mac";
         static string KnownHosts { get { return Path.Combine(Config.Dir, "known_hosts"); } }
         static bool Pinned { get { try { return new FileInfo(KnownHosts).Length > 0; } catch (Exception) { return false; } } }
 

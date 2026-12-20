@@ -1,4 +1,4 @@
-// KeyBridge - Windows calls: sending keys, finding Apple devices, brightness.
+// MagicBridge - Windows calls: sending keys, finding Apple devices, brightness.
 using System;
 using System.Collections.Generic;
 using System.Management;
@@ -7,13 +7,13 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace KeyBridge
+namespace MagicBridge
 {
     public class RawDevice { public IntPtr Handle; public uint Type; public string Name = ""; public ushort Page, Usage; }
 
     public static class Native
     {
-        public static readonly IntPtr Tag = new IntPtr(0x4B425247);
+        public static readonly IntPtr Tag = new IntPtr(0x4D425247);
 
         [StructLayout(LayoutKind.Sequential)]
         public struct KBDLLHOOKSTRUCT { public int vkCode, scanCode, flags, time; public IntPtr dwExtraInfo; }

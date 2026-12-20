@@ -1,14 +1,14 @@
-// KeyBridge Helper: does the Bluetooth part for KeyBridge on the Mac.
+// MagicBridge Helper: does the Bluetooth part for MagicBridge on the Mac.
 // It runs in your login session (where macOS allows Bluetooth) and answers requests that
-// kb.sh leaves in ~/.keybridge. Only these actions exist: power state, paired list,
+// mb.sh leaves in ~/.magicbridge. Only these actions exist: power state, paired list,
 // is-connected / connect / pair / unpair for one device address.
-// It also catches the F16 key anywhere, and shows the KB menu in the menu bar.
+// It also catches the F16 key anywhere, and shows the MB menu in the menu bar.
 import AppKit
 import Carbon
 import IOBluetooth
 
 let fm = FileManager.default
-let dir = fm.homeDirectoryForCurrentUser.appendingPathComponent(".keybridge")
+let dir = fm.homeDirectoryForCurrentUser.appendingPathComponent(".magicbridge")
 
 func isAddress(_ s: String) -> Bool {
     return s.range(of: "^[0-9a-fA-F]{2}([-:][0-9a-fA-F]{2}){5}$", options: .regularExpression) != nil
@@ -83,16 +83,16 @@ func serve() {
     }
 }
 
-// F16 anywhere: move keyboard and mouse to the PC (runs kb.sh to-pc; one switch at a time).
+// F16 anywhere: move keyboard and mouse to the PC (runs mb.sh to-pc; one switch at a time).
 var job: Process?
 func startToPC() {
     if let j = job, j.isRunning { return }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/bash")
-    p.arguments = [dir.appendingPathComponent("kb.sh").path, "to-pc"]
+    p.arguments = [dir.appendingPathComponent("mb.sh").path, "to-pc"]
     var env = ProcessInfo.processInfo.environment
-    env["KB_FROM"] = "F16"
-    env.removeValue(forKey: "KB_HELPER")
+    env["MB_FROM"] = "F16"
+    env.removeValue(forKey: "MB_HELPER")
     p.environment = env
     do { try p.run(); job = p } catch { job = nil }
 }
@@ -104,18 +104,18 @@ func registerF16() {
         startToPC()
         return noErr
     }, 1, &spec, nil, nil)
-    let id = EventHotKeyID(signature: OSType(0x4B425247), id: 1)
+    let id = EventHotKeyID(signature: OSType(0x4D425247), id: 1)
     RegisterEventHotKey(UInt32(kVK_F16), 0, id, GetApplicationEventTarget(), 0, &hotKey)
 }
 
-// Runs kb.sh with the given arguments in the background and hands its output to `done` on the main thread.
+// Runs mb.sh with the given arguments in the background and hands its output to `done` on the main thread.
 func runScript(_ args: [String], done: @escaping (String) -> Void) {
     DispatchQueue.global().async {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
-        p.arguments = [dir.appendingPathComponent("kb.sh").path] + args
+        p.arguments = [dir.appendingPathComponent("mb.sh").path] + args
         var env = ProcessInfo.processInfo.environment
-        env.removeValue(forKey: "KB_HELPER")
+        env.removeValue(forKey: "MB_HELPER")
         p.environment = env
         let pipe = Pipe()
         p.standardOutput = pipe
@@ -127,7 +127,7 @@ func runScript(_ args: [String], done: @escaping (String) -> Void) {
             p.waitUntilExit()
             text = String(decoding: data, as: UTF8.self)
         } catch {
-            text = "Couldn't run kb.sh: \(error)"
+            text = "Couldn't run mb.sh: \(error)"
         }
         DispatchQueue.main.async { done(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
@@ -141,13 +141,13 @@ func show(_ title: String, _ text: String) {
     a.runModal()
 }
 
-// The "KB" icon in the menu bar.
+// The "MB" icon in the menu bar.
 final class MenuBar: NSObject {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
     override init() {
         super.init()
-        item.button?.title = "KB"
+        item.button?.title = "MB"
         let m = NSMenu()
         add(m, "Move keyboard and mouse to the PC  (F16)", #selector(toPC))
         m.addItem(NSMenuItem.separator())
@@ -156,7 +156,7 @@ final class MenuBar: NSObject {
         add(m, "Open log", #selector(openLog))
         m.addItem(NSMenuItem.separator())
         add(m, "Install update from Downloads", #selector(update))
-        add(m, "Quit KeyBridge Helper", #selector(quit))
+        add(m, "Quit MagicBridge Helper", #selector(quit))
         item.menu = m
     }
 
@@ -169,13 +169,13 @@ final class MenuBar: NSObject {
     @objc func toPC() { startToPC() }
 
     @objc func test() {
-        runScript(["check"]) { out in show("KeyBridge", out) }
+        runScript(["check"]) { out in show("MagicBridge", out) }
     }
 
     @objc func report() {
-        item.button?.title = "KB…"
+        item.button?.title = "MB…"
         runScript(["report"]) { out in
-            self.item.button?.title = "KB"
+            self.item.button?.title = "MB"
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(out, forType: .string)
             try? out.write(to: dir.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
@@ -191,7 +191,7 @@ final class MenuBar: NSObject {
     }
 
     @objc func update() {
-        runScript(["update"]) { out in show("KeyBridge update", out) }
+        runScript(["update"]) { out in show("MagicBridge update", out) }
     }
 
     @objc func quit() { NSApp.terminate(nil) }

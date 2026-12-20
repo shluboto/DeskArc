@@ -3,7 +3,7 @@
 Use an Apple Magic Keyboard and Magic Mouse on Windows 11 as if they belonged there, and move both between a PC and a Mac
 with one key: **F16**. No subscription and no extra hardware.
 
-The app is called **KeyBridge** on both computers: look for the **KB** icon.
+Look for the **MB** icon: near the clock on Windows, in the menu bar on the Mac.
 
 ## What it does
 
@@ -25,7 +25,7 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
   [magic-mouse-v3-windows-fix](https://github.com/LesleyMurfin/magic-mouse-v3-windows-fix), checks its SHA256 and installs it
   with admin rights. The file is not part of this repository.
 - **Remote Login:** the PC reaches the Mac over SSH, so the Mac installer switches on Remote Login for your user. The PC's
-  key may only run KeyBridge's script.
+  key may only run MagicBridge's script.
 - **Private API:** the Mac part unpairs devices with a private macOS call, which a macOS update could break.
 - **Not signed:** Windows and macOS each warn you when you first open the installers.
 
@@ -35,19 +35,24 @@ Both installers are built on a Mac and end up in `dist/`:
 
 ```sh
 brew install mono     # C# compiler for the Windows part
-setup/build.sh        # dist/KeyBridge-Setup.exe
-mac/build.sh          # dist/KeyBridge.dmg
+setup/build.sh        # dist/MagicBridge-Setup.exe
+mac/build.sh          # dist/MagicBridge.dmg
 ```
 
 The Mac installer compiles its menu bar app on the Mac it runs on, so that Mac needs Xcode or Apple's command line tools.
 
 ## Install
 
-1. **PC:** pair the Magic Mouse with the PC, run `KeyBridge-Setup.exe` and click Install.
-2. **Mac:** open `KeyBridge.dmg` and double-click "Install KeyBridge". macOS refuses it the first time: allow it under
+1. **PC:** pair the Magic Mouse with the PC, run `MagicBridge-Setup.exe` and click Install.
+2. **Mac:** open `MagicBridge.dmg` and double-click "Install MagicBridge". macOS refuses it the first time: allow it under
    System Settings > Privacy & Security > Open Anyway.
-3. **Connect them:** the Mac installer ends by showing a line like `anna@192.168.1.20`. On the PC, choose KB icon >
+3. **Connect them:** the Mac installer ends by showing a line like `anna@192.168.1.20`. On the PC, choose MB icon >
    Switch PC / Mac > Connect to Mac..., enter that line and type the Mac password once.
+
+### Coming from KeyBridge
+
+KeyBridge is the name this app had before. Run both new installers once, in any order: they take over your settings, devices
+and the connection between the computers, and remove the old app. macOS asks again whether the app may use Bluetooth.
 
 ## Switching
 
