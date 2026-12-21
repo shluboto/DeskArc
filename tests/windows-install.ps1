@@ -21,7 +21,7 @@ function Value($key, $name) { (Get-ItemProperty $key -ErrorAction SilentlyContin
 
 # an old KeyBridge
 New-Item -ItemType Directory -Force "$env:APPDATA\KeyBridge", "$env:LOCALAPPDATA\KeyBridge" | Out-Null
-Set-Content "$env:APPDATA\KeyBridge\settings.ini" "SwapCaretAngle=True`r`nMac=anna@192.0.2.7"
+Set-Content "$env:APPDATA\KeyBridge\settings.ini" "ReverseScroll=True`r`nMac=anna@192.0.2.7"
 if (-not (Test-Path $run)) { New-Item -Force $run | Out-Null }
 Set-ItemProperty $run KeyBridge 'old'
 
@@ -48,7 +48,7 @@ Press $p; Check 'the app runs after Finish' (Wait-For { Get-Process MagicBridge 
 Check 'starts with Windows' ((Value $run MagicBridge) -eq "`"$app`""); Check 'KeyBridge no longer starts' ($null -eq (Value $run KeyBridge))
 Check 'in the list of apps' ((Value $apps DisplayName) -eq 'MagicBridge'); Check 'in the Start menu' (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\MagicBridge.lnk")
 Check 'KeyBridge is gone' (-not (Test-Path "$env:APPDATA\KeyBridge") -and -not (Test-Path "$env:LOCALAPPDATA\KeyBridge"))
-Check 'its settings are kept' ((Get-Content "$env:APPDATA\MagicBridge\settings.ini") -contains 'SwapCaretAngle=True')
+Check 'its settings are kept' ((Get-Content "$env:APPDATA\MagicBridge\settings.ini") -contains 'ReverseScroll=True')
 Check 'the saved copy was used' ((Get-Content -Raw "$env:ProgramData\MagicBridge\driver.log") -match 'driver file copied'); Check 'the saved copy is still there' (Test-Path dist/applewirelessmouse.sys)
 Check 'driver file' (Test-Path "$env:SystemRoot\System32\drivers\applewirelessmouse.sys")
 $task = Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue
