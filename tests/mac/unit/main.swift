@@ -22,6 +22,15 @@ func make(_ n: String) -> (Bridge, FakeRadio, () -> [String]) {
 }
 func answer(_ b: Bridge, _ c: String) -> [String] { var a: [String] = []; b.answer(c) { a.append($0); return true }; return a }
 
+// Many threads asking the main thread at once: the app must not stop
+do {
+    let lock = NSLock(); var sum = 0, left = 8
+    for _ in 0..<8 { Thread.detachNewThread { var mine = 0; for i in 0..<400 { mine += onMain { i } }; lock.lock(); sum += mine; left -= 1; lock.unlock() } }
+    let end = Date().addingTimeInterval(20)
+    while Date() < end && { lock.lock(); defer { lock.unlock() }; return left > 0 }() { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01)) }
+    check("main thread under load", sum == 8 * (0..<400).reduce(0, +))
+}
+
 // Bluetooth work on the main thread can still receive what the main queue delivers, as a finished pairing is
 do {
     var answer = "none"

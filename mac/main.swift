@@ -91,12 +91,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if updating { return }
         updating = true
         DispatchQueue.global().async { [self] in
-            defer { onMain { updating = false } }
+            defer { onMain { [self] in updating = false } }
             do {
                 guard let text = String(data: try Release.download(Release.url + "version.txt"), encoding: .utf8) else { throw Problem("the version file can't be read") }
                 let r = try Release(text)
-                guard r.newer(than: appVersion) else { return onMain { alert("You have the newest version", "MagicBridge \(appVersion)") } }
-                guard onMain({ ask("MagicBridge \(r.version) is available", "You have \(appVersion). MagicBridge restarts, and your settings stay. Update the PC as well.", "Install", "Not Now") }) else { return }
+                guard r.newer(than: appVersion) else { return onMain { [self] in alert("You have the newest version", "MagicBridge \(appVersion)") } }
+                guard onMain({ [self] in ask("MagicBridge \(r.version) is available", "You have \(appVersion). MagicBridge restarts, and your settings stay. Update the PC as well.", "Install", "Not Now") }) else { return }
                 notify("Downloading version \(r.version)…")
                 let app = Bundle.main.bundleURL
                 try Update.install(try r.fetch("MagicBridge.aar", Release.download), version: r.version, over: app)
@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     NSWorkspace.shared.openApplication(at: app, configuration: c) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
                 }
             } catch {
-                onMain { alert("The update didn't work", "\(error.localizedDescription)\n\nYou can also download it from github.com/shluboto/MagicBridge/releases.") }
+                onMain { [self] in alert("The update didn't work", "\(error.localizedDescription)\n\nYou can also download it from github.com/shluboto/MagicBridge/releases.") }
             }
         }
     }
@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func windowWillClose(_ n: Notification) { server.pairing = false; model.close() }
 
     private func allow(_ pc: String, _ code: String) -> Bool {
-        onMain { ask("Connect to “\(pc)”?", "The PC must show this code:\n\n\(code.prefix(3)) \(code.suffix(3))\n\nOnly click Allow if it is the same.", "Allow", "Don't Allow") }
+        onMain { [self] in ask("Connect to “\(pc)”?", "The PC must show this code:\n\n\(code.prefix(3)) \(code.suffix(3))\n\nOnly click Allow if it is the same.", "Allow", "Don't Allow") }
     }
     private func ask(_ title: String, _ text: String, _ yes: String, _ no: String) -> Bool {
         NSApp.activate(ignoringOtherApps: true)

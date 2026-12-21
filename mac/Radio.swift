@@ -13,16 +13,16 @@ protocol Radio {
 }
 
 // Runs work on the main thread and waits for it. A run-loop block, not DispatchQueue.main.sync: inside a main-queue block the
-// main queue can't deliver anything else, and IOBluetooth reports a finished pairing through it.
-func onMain<T>(_ work: () -> T) -> T {
+// main queue can't deliver anything else. The work escapes because the run loop may still hold the block after it ran.
+func onMain<T>(_ work: @escaping () -> T) -> T {
     if Thread.isMainThread { return work() }
-    return withoutActuallyEscaping(work) { work in
-        var result: T?; let done = DispatchSemaphore(value: 0)
-        CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { result = work(); done.signal() }
-        CFRunLoopWakeUp(CFRunLoopGetMain()); done.wait()
-        return result!
-    }
+    let box = MainResult<T>(), done = DispatchSemaphore(value: 0)
+    CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) { box.result = work(); done.signal() }
+    CFRunLoopWakeUp(CFRunLoopGetMain()); done.wait()
+    return box.result!
 }
+
+private final class MainResult<T> { var result: T? }
 
 func isAddress(_ s: String) -> Bool { s.range(of: "^[0-9a-fA-F]{2}([-:][0-9a-fA-F]{2}){5}$", options: .regularExpression) != nil }
 
