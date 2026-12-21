@@ -24,6 +24,10 @@ namespace MagicBridge
             Directory.Delete(old, true);
         }
 
+        // Only what the Settings window and the tray icon still offer is read back; everything else behaves like a Mac, so an
+        // old choice nobody can see anymore doesn't stay in effect.
+        static readonly string[] Shown = { "Enabled", "ReverseScroll", "SwitchKey" };
+
         public static Settings Load()
         {
             Settings s = new Settings();
@@ -38,7 +42,7 @@ namespace MagicBridge
                 if (k == "Mac") { if (v.IndexOf('@') < 0) Mac = v; continue; }
                 if (k == "MacKey") { try { MacKey = ProtectedData.Unprotect(Convert.FromBase64String(v), null, DataProtectionScope.CurrentUser); } catch (Exception) { } continue; }
                 FieldInfo p = typeof(Settings).GetField(k);
-                if (p == null) continue;
+                if (p == null || Array.IndexOf(Shown, k) < 0) continue;
                 try { p.SetValue(s, p.FieldType.IsEnum ? Enum.Parse(p.FieldType, v) : Convert.ChangeType(v, p.FieldType)); } catch (Exception) { }
             }
             return s;
