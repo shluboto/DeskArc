@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.9.5.0")]
+[assembly: AssemblyVersion("2.9.6.0")]
 
 namespace MagicBridge
 {
