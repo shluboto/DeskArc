@@ -57,14 +57,16 @@ struct MacRadio: Radio {
     func pair(_ a: String) -> Int32 {
         onMain {
             guard let d = IOBluetoothDevice(addressString: a), let p = IOBluetoothDevicePair(device: d) else { return -1 }
+            // macOS removes a pairing a moment after it was asked to: until then the device still counts as paired.
+            let gone = Date().addingTimeInterval(3)
+            while d.isPaired() && Date() < gone { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
             let w = Pairing(); p.delegate = w
             let r = p.start(); if r != 0 { return r }
-            // The finished callback doesn't arrive on every Mac, so the pairing itself is watched too.
+            // Only the device's own pairing counts: a finished message may belong to another device's pairing.
             let end = Date().addingTimeInterval(30)
-            while !w.finished && !d.isPaired() && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
-            if w.finished { return withExtendedLifetime(w) { w.result } }
+            while !d.isPaired() && !(w.finished && w.result != 0) && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
             if d.isPaired() { return 0 }
-            p.stop(); return -1
+            p.stop(); return withExtendedLifetime(w) { w.finished ? w.result : -1 }
         }
     }
 }
