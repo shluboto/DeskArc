@@ -37,7 +37,8 @@ namespace MagicBridge
     public static class Pairing
     {
         // Connects one device. wait(ms) pauses; the time limit counts only these pauses and the pairing itself.
-        public static bool Grab(IRadio radio, ulong addr, int seconds, Action<string> log, Action<int> wait)
+        // beforeInput runs once after a new pairing, before the keyboard/mouse service is switched on.
+        public static bool Grab(IRadio radio, ulong addr, int seconds, Action<string> log, Action<int> wait, Action beforeInput)
         {
             DateTime end = DateTime.UtcNow.AddSeconds(seconds);
             int paused = 0;
@@ -50,7 +51,7 @@ namespace MagicBridge
                 {
                     uint a = radio.Pair(addr, log);
                     log("pair " + addr.ToString("X12") + ": result " + a);
-                    if (a == 0) fresh = true;
+                    if (a == 0 && !fresh) { fresh = true; beforeInput(); }
                 }
                 if (radio.Paired(addr))
                 {

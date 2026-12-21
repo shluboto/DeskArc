@@ -14,7 +14,7 @@ namespace MagicBridge
         {
             try
             {
-                string[] l = File.ReadAllLines(Path.Combine(Config.Dir, file));
+                string[] l = File.ReadAllLines(Path.IsPathRooted(file) ? file : Path.Combine(Config.Dir, file));
                 return string.Join("\n", l, Math.Max(0, l.Length - n), Math.Min(n, l.Length));
             }
             catch (Exception) { return "(none)"; }
@@ -82,6 +82,7 @@ namespace MagicBridge
                 if (withMac) r.Append("--- Mac log\n" + w.Run(m, "maclog", 12) + "\n");
             }
             r.Append("--- PC switch.log\n" + Tail("switch.log", 40) + "\n");
+            r.Append("--- PC driver.log\n" + Tail(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MagicBridge", "driver.log"), 20) + "\n");
             r.Append("--- PC brightness.log\n" + Tail("brightness.log", 8) + "\n");
             return r.ToString();
         }

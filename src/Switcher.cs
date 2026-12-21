@@ -18,7 +18,7 @@ namespace MagicBridge
         public Action<int> Wait = Thread.Sleep;
         public Func<string[]> Scan = delegate { return new string[0]; };
         public Func<string> Report = delegate { return ""; };
-        public Action Prepare = delegate { }; // before pairing: lets Windows keep the scroll filter (ScrollDriver.Repair)
+        public Action Prepare = delegate { }; // between pairing and input: lets Windows keep the scroll filter (ScrollDriver.Repair)
         public readonly IRadio Radio;
 
         public Switcher(IRadio radio, Action<string, bool> notify, Action released)
@@ -84,7 +84,7 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        public const string Version = "2.9.1";
+        public const string Version = "2.9.2";
 
         // ---- finding the Mac again when its address changes ----
         // Another computer only counts as "the Mac" if it proves that it knows the key.
@@ -222,9 +222,8 @@ namespace MagicBridge
         {
             // The Mac had them until now, so a pairing left on this PC is out of date.
             foreach (ulong a in d) if (!Radio.Connected(a)) Log("drop old pairing " + a.ToString("X12") + ": " + Radio.Release(a));
-            Prepare();
             List<ulong> failed = new List<ulong>();
-            foreach (ulong a in d) if (!Pairing.Grab(Radio, a, 40, Log, Wait)) failed.Add(a);
+            foreach (ulong a in d) if (!Pairing.Grab(Radio, a, 40, Log, Wait, Prepare)) failed.Add(a);
             if (failed.Count == 0) notify(d.Count > 1 ? "Keyboard and mouse are on the PC." : "Connected to the PC.", false);
             else if (failed.Count < d.Count) notify("Only part arrived on the PC. The rest goes back to the Mac - click the mouse to wake it.", true);
             else notify("Couldn't connect to the PC. If a device stays stuck, plug it into the Mac with its cable.", true);
