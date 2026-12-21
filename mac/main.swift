@@ -6,7 +6,7 @@ import ServiceManagement
 import SwiftUI
 import UserNotifications
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let state = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var bridge: Bridge!, server: LinkServer!, model: Model!, window: NSWindow?, welcome: NSWindow?, hotKey: EventHotKeyRef?
@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         _ = bridge.radio.ready // macOS asks for Bluetooth access here
+        UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         if let saved = UserDefaults.standard.string(forKey: "switchKey"), let k = Hotkey(saved: saved) { model.key = k; model.keyName = UserDefaults.standard.string(forKey: "switchKeyName") ?? k.name() }
         model.setKey = { [weak self] k, name in self?.setKey(k, name) }
@@ -108,6 +109,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 onMain { [self] in alert("The update didn't work", "\(error.localizedDescription)\n\nYou can also download it from github.com/shluboto/MagicBridge/releases.") }
             }
         }
+    }
+
+    // macOS asks a menu bar app whether to show its own messages, and shows nothing without an answer.
+    func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list])
     }
 
     // ---- windows ----
