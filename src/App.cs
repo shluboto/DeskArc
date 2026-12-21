@@ -87,7 +87,8 @@ namespace MagicBridge
             mouse = new MouseLogic(s); mouseProc = OnMouse;
             Look();
             tray.ContextMenuStrip = new ContextMenuStrip();
-            tray.ContextMenuStrip.Opening += delegate { BuildMenu(); }; // built when opened: the switcher below must exist first
+            // Built when opened, because the switcher below must exist first. Windows cancels opening a menu that was empty until now.
+            tray.ContextMenuStrip.Opening += delegate(object o, System.ComponentModel.CancelEventArgs e) { BuildMenu(); e.Cancel = false; };
             tray.MouseClick += delegate(object o, MouseEventArgs e) { if (e.Button == MouseButtons.Left) Toggle(); };
             switcher = new Switcher(radio,
                 delegate(string t, bool bad) { ui.Post(delegate { tray.ShowBalloonTip(4000, "MagicBridge", t, bad ? ToolTipIcon.Warning : ToolTipIcon.Info); }, null); },
