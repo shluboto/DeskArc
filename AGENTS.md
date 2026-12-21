@@ -45,6 +45,11 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 - A device plugged in by cable doesn't answer over Bluetooth (pairing result 258); `Bridge.toPC` refuses then.
 - PC: never delete a pairing made seconds ago; the scroll repair (restarting the device) briefly
   disconnects the mouse → do not run it during a switch (Switcher.Busy).
+- PC: never write the scroll filter (LowerFilters) for a mouse before Windows has set it up. Tried on real hardware in 2.9.1
+  (before pairing) and 2.9.2 (between pairing and the input service), 2026-12-21: the mouse stayed dead until switched off and
+  on. `tests/windows-install.ps1` checks "nothing written ahead". The repair after setup costs one click, but works.
+- Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:
+  `MacRadio.pair` waits for the device's own `isPaired`.
 - Some monitors (seen on a Philips OLED) hide brightness in HDR; DDC "succeeds" but reads back unchanged → verify by read-back.
 - Files downloaded with Safari keep com.apple.quarantine, also inside a DMG built from them → Gatekeeper asks
   again ("Open Anyway") for each changed build.
@@ -52,5 +57,7 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 ## Build and test
 - `setup/build.sh`, `mac/build.sh`, `tests/run.sh`. Run the tests after every change to the connection or the switching.
 - Mono can't run the Windows interface or its system calls: say so when only the build was checked.
+- Changes to switching, pairing or the scroll repair also need the hardware check before a release: the owner switches, copies
+  the diagnosis report on the Mac, and `pbpaste | python3 -I tests/hardware-check.py pc` (or `mac`) must pass.
 - Logs: PC `%APPDATA%\MagicBridge\switch.log` and `%ProgramData%\MagicBridge\driver.log`; Mac
   `~/Library/Application Support/MagicBridge/log.txt`.
