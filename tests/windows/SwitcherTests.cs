@@ -45,14 +45,18 @@ static class SwitcherTests
         Flag("go"); Check.Is("one device", Said("Connected to the PC.")); Idle(w); Flag("stuck1"); w.ToMac(); Check.Is("the Mac gets nothing", Said("The Mac couldn't connect") && Check.Soon(delegate { return r.Connected(K) && r.Connected(M); })); Idle(w); Flag("stuck1", false); Flag("stuck2", false);
         Flag("off"); w.ToMac(); Check.Is("Mac without Bluetooth", Said("isn't reachable. Nothing was changed") && r.Connected(M)); Idle(w); w.Test(); Check.Is("test says why", Said("Bluetooth is off")); Idle(w); Flag("off", false);
 
-        int from = File.ReadAllText(LogFile).Length; List<ulong> remembered = null; w.Remembered = l => remembered = l; w.Known = new List<ulong>();
+        int from = File.ReadAllText(LogFile).Length; string remembered = null; w.Remembered = l => remembered = l; w.Known = new List<ulong>();
         w.ToMac(); Check.Is("to the Mac again", Said("are on the Mac")); Idle(w);
         Flag("go"); Check.Is("back on the PC", Said("are on the PC"));  Idle(w);
-        Check.Is("the PC remembers the devices", remembered != null && remembered.Count == 2 && w.Known.Count == 2);
+        Check.Is("the PC remembers the devices", remembered != null && Address.Find(remembered, false).Count == 2 && w.Known.Count == 2);
+        Switcher back = New(r); back.Recall(remembered); string[] shown = back.DeviceList();
+        Check.Is("and their names, also after a restart", back.Known.Count == 2 && shown.Length == 2 && shown[0].Contains(": on this PC") && !shown[0].StartsWith(Address.Join(new List<ulong> { back.Known[0] })));
+        back.Recall(Address.Join(back.Known)); r.Release(back.Known[0]); Check.Is("no name: the address", back.DeviceList()[0] == Address.Join(new List<ulong> { back.Known[0] }) + ": not on this PC"); r.Pair(back.Known[0], null); r.EnableInput(back.Known[0]);
         from = File.ReadAllText(LogFile).Length; Flag("give"); Check.Is("the Mac fetches them", Said("going to the Mac") && Check.Soon(delegate { return !r.Paired(M) && !r.Paired(K) && MacLog().Contains("the PC let go of them"); }));
         Check.Soon(delegate { return File.ReadAllText(LogFile).IndexOf("on this Mac", from) > 0; }); Idle(w);
         Flag("give"); Check.Is("already on the Mac", Check.Soon(delegate { return File.ReadAllText(LogFile).IndexOf("already on this Mac", from) > 0; })); Idle(w);
 
+        Flag("ping"); string ping = Path.Combine(dir, "ping.txt"); Check.Is("the Mac tests the connection", Check.Soon(delegate { return File.Exists(ping) && File.ReadAllText(ping).Contains("The PC answers"); }));
         Flag("report"); string rep = Path.Combine(dir, "report.txt"); Check.Is("report of both", Check.Soon(delegate { return File.Exists(rep); }) && File.ReadAllText(rep).Contains("REPORT OF THE PC"));
         w.Stop(); Check.Is("stopped", Check.Soon(delegate { return !w.Listening; }));
 

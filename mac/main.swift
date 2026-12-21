@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         if let saved = UserDefaults.standard.string(forKey: "switchKey"), let k = Hotkey(saved: saved) { model.key = k; model.keyName = UserDefaults.standard.string(forKey: "switchKeyName") ?? k.name() }
         model.setKey = { [weak self] k, name in self?.setKey(k, name) }
+        model.bringHere = { [weak self] in self?.bringHere() }; model.copyReport = { [weak self] in self?.report() }; model.showLog = { [weak self] in self?.showLog() }
         model.pauseKey = { [weak self] pause in guard let self else { return }; if pause { self.unregisterKey() } else { _ = self.registerKey(self.model.key) } }
         buildMenu(); installKeyHandler()
         if !registerKey(model.key) { notify("\(model.keyName) is used by another app. Choose another switch key in Settings.") }
@@ -50,8 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         item.button?.image = Glyph.menuBar; item.button?.imagePosition = .imageLeading
         let m = NSMenu(); m.delegate = self; m.autoenablesItems = false; state.isEnabled = false
         m.addItem(state); m.addItem(.separator())
-        for (t, a) in [("Move Keyboard and Mouse to the PC  (\(model.keyName))", #selector(move)), ("Bring Keyboard and Mouse Here", #selector(bringHere)), ("", nil), ("Settings…", #selector(openSettings)), ("Copy Diagnosis Report", #selector(report)),
-                       ("Show Log", #selector(showLog)), ("", nil), ("Check for Updates…", #selector(update)), ("Quit MagicBridge", #selector(quit))] as [(String, Selector?)] {
+        for (t, a) in [("Move to PC  (\(model.keyName))", #selector(move)), ("Bring Here", #selector(bringHere)), ("", nil), ("Settings…", #selector(openSettings)),
+                       ("Check for Updates…", #selector(update)), ("Quit MagicBridge", #selector(quit))] as [(String, Selector?)] {
             if let a { let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; m.addItem(i) } else { m.addItem(.separator()) }
         }
         item.menu = m

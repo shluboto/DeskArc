@@ -7,7 +7,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("1. Bluetooth") {
+            Section("Bluetooth") {
                 HStack {
                     Image(systemName: model.bluetooth ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(model.bluetooth ? .green : .orange)
                     Text(model.bluetooth ? "Ready" : model.denied ? "MagicBridge isn't allowed to use Bluetooth" : "Turn on Bluetooth and allow MagicBridge to use it")
@@ -17,7 +17,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            Section("2. Devices that move between Mac and PC") {
+            Section("Devices that move between Mac and PC") {
                 if model.devices.isEmpty { Text("Connect your keyboard and mouse to this Mac first.").foregroundStyle(.secondary) }
                 ForEach(model.devices) { d in
                     Toggle(isOn: Binding(get: { d.chosen }, set: { model.choose(d, $0) })) {
@@ -25,13 +25,9 @@ struct SettingsView: View {
                     }
                 }
             }
-            Section("3. PC") {
+            Section("PC") {
                 LabeledContent("Status", value: model.pc)
-                Text("To connect a PC, open MagicBridge there and choose Switch PC / Mac > Connect to Mac. Keep this window open.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Section("Switch key") {
-                Picker("Moves keyboard and mouse", selection: Binding(get: { model.recording ? "record" : model.key.saved }, set: { v in
+                Picker("Switch key", selection: Binding(get: { model.recording ? "record" : model.key.saved }, set: { v in
                     if v == "record" { model.record() } else if let k = Hotkey(saved: v) { model.choose(k, k.name()) }
                 })) {
                     ForEach(Hotkey.choices, id: \.saved) { Text($0.name()).tag($0.saved) }
@@ -39,9 +35,24 @@ struct SettingsView: View {
                     Text(model.recording ? "Press the keys now…  (⎋ cancels)" : "Press a Combination…").tag("record")
                 }
                 if let p = model.keyProblem { Text(p).font(.callout).foregroundStyle(.red) }
+                HStack {
+                    Button("Test Connection") { model.test() }
+                    Button("Bring Here") { model.bringHere() }
+                    if let r = model.testResult { Text(r).font(.callout).foregroundStyle(.secondary) }
+                }
+                if model.notSetUp {
+                    Text("To connect a PC, open MagicBridge Settings there and click Connect to Mac…. Keep this window open.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            Section { Toggle("Start with Mac", isOn: Binding(get: { model.atLogin }, set: { model.login($0) })) }
+            Section("General") {
+                Toggle("Start with Mac", isOn: Binding(get: { model.atLogin }, set: { model.login($0) }))
+                HStack {
+                    Button("Copy Diagnosis Report") { model.copyReport() }
+                    Button("Show Log") { model.showLog() }
+                }
+            }
         }
-        .formStyle(.grouped).frame(width: 480, height: 470)
+        .formStyle(.grouped).frame(width: 500, height: 600)
     }
 }

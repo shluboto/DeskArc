@@ -11,7 +11,7 @@ final class Bridge {
     private var take: (id: String, held: [String])?, ack: String?, lastSeen = Date.distantPast
     private var give: String?, given = false
     var giveWait = 20.0
-    private var reportRequest: String?, pcReport: (id: String, text: String)?
+    private var reportRequest: String?, pcReport: (id: String, text: String)?, ping: String?, pong: String?
 
     init(dir: URL, radio: Radio, cabled: @escaping () -> [String], tell: @escaping (String) -> Void) {
         self.dir = dir; self.radio = radio; self.cabled = cabled; self.tell = tell
@@ -133,6 +133,7 @@ final class Bridge {
         case "ok", "fail": locked { ack = words.joined(separator: " ") }
         case "released": locked { given = true }
         case "maclog": _ = send(logTail())
+        case "pong": if words.count == 2 { locked { pong = words[1] } }
         case "pcreport": if words.count == 2, cut < request.endIndex { locked { pcReport = (words[1], String(request[request.index(after: cut)...])) } }
         case "listen": listen(send)
         default: log("unknown command")
@@ -141,16 +142,29 @@ final class Bridge {
 
     // The PC keeps this open. Every listening connection passes on each request once.
     private func listen(_ send: (String) -> Bool) {
-        var seen = "", reported = "", gave = "", n = 0
+        var seen = "", reported = "", gave = "", pinged = "", n = 0
         while true {
-            let (t, r, g) = locked { (take?.id, reportRequest, give) }
+            let (t, r, g, p) = locked { (take?.id, reportRequest, give, ping) }
             if let t, t != seen { seen = t; if !send("TAKE") { return } }
             if let g, g != gave { gave = g; if !send("GIVE") { return } }
             if let r, r != reported { reported = r; if !send("REPORT \(r)") { return } }
+            if let p, p != pinged { pinged = p; if !send("PING \(p)") { return } }
             if n % 10 == 0 { if !send(".") { return }; locked { lastSeen = Date() } }
             n += 1
             Thread.sleep(forTimeInterval: 0.3)
         }
+    }
+
+    // ---- Test Connection: the PC answers over a connection of its own, which proves the key and the way back ----
+    var pingWait: TimeInterval = 10
+    func test() -> String {
+        if !pcOnline { return "The PC isn't connected. Is it on, and is MagicBridge running there?" }
+        let id = "p\(getpid())-\(Int(Date().timeIntervalSince1970 * 1000))"
+        locked { ping = id }
+        defer { locked { ping = nil } }
+        let end = Date().addingTimeInterval(pingWait)
+        while Date() < end && locked({ pong != id }) { Thread.sleep(forTimeInterval: 0.1) }
+        return locked { pong == id } ? "The PC answers. Switching works." : "The PC didn't answer. Update MagicBridge on the PC, or restart it there."
     }
 
     // ---- diagnosis report of both computers ----

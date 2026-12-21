@@ -32,9 +32,39 @@ namespace MagicBridge
         }
 
         public Action<string> MacMoved; // called with the new address when the Mac was found at another address
-        // The Mac's devices as last heard, so they can be fetched while the Mac is off; Remembered saves them.
+        // The Mac's devices and their names as last heard, so they can be fetched and shown while the Mac is off.
+        // Remembered saves them in the form Recall reads.
         public List<ulong> Known = new List<ulong>();
-        public Action<List<ulong>> Remembered = delegate { };
+        public Dictionary<ulong, string> Names = new Dictionary<ulong, string>();
+        public Action<string> Remembered = delegate { };
+
+        public void Recall(string saved) { Known = Address.Find(saved, false); Names = NamesIn(saved); }
+
+        static Dictionary<ulong, string> NamesIn(string text)
+        {
+            Dictionary<ulong, string> d = new Dictionary<ulong, string>();
+            foreach (string line in text.Split('\n', '|'))
+            {
+                Match m = Regex.Match(line.Trim(), @"^((?:[0-9a-fA-F]{2}[-:]){5}[0-9a-fA-F]{2})\s+(.+)$");
+                if (m.Success && Address.Find(m.Groups[2].Value, false).Count == 0) d[Address.Parse(m.Groups[1].Value)] = m.Groups[2].Value.Trim(); // older settings hold addresses only
+            }
+            return d;
+        }
+
+        string Saved()
+        {
+            return string.Join("|", Known.ConvertAll<string>(delegate(ulong a) {
+                string n; return Address.Join(new List<ulong> { a }) + (Names.TryGetValue(a, out n) ? " " + n : ""); }).ToArray());
+        }
+
+        // One line per device for the Settings window.
+        public string[] DeviceList()
+        {
+            return Known.ConvertAll<string>(delegate(ulong a) {
+                string n; if (!Names.TryGetValue(a, out n)) n = Address.Join(new List<ulong> { a });
+                return n + ": " + (Radio.Connected(a) ? "on this PC" : "not on this PC");
+            }).ToArray();
+        }
 
         // mac = its address, key = the secret both computers got when they were connected.
         public void SetMac(string address, byte[] secret)
@@ -113,8 +143,13 @@ namespace MagicBridge
 
         public List<ulong> Devices(string address)
         {
-            List<ulong> l = Address.Find(Run(address, "devices", 12), true);
-            if (l.Count > 0 && Address.Join(l) != Address.Join(Known)) { Known = l; Remembered(l); }
+            string text = Run(address, "devices", 12);
+            List<ulong> l = Address.Find(text, true);
+            if (l.Count > 0)
+            {
+                string before = Saved(); Known = l; Names = NamesIn(text);
+                if (Saved() != before) Remembered(Saved());
+            }
             return l;
         }
 
@@ -219,6 +254,11 @@ namespace MagicBridge
                                 {
                                     string id = req.Substring(7), a2 = address;
                                     ThreadPool.QueueUserWorkItem(delegate { Run(a2, "pcreport " + id + "\n" + Report(), 15); });
+                                }
+                                else if (Regex.IsMatch(req, @"^PING p[0-9-]+$"))
+                                {
+                                    string id = req.Substring(5), a2 = address;
+                                    ThreadPool.QueueUserWorkItem(delegate { Run(a2, "pong " + id, 10); });
                                 }
                                 else if (req == "TAKE") Start(Take);
                                 else if (req == "GIVE") Start(Give);

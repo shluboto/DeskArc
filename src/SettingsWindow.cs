@@ -9,9 +9,9 @@ namespace MagicBridge
     {
         readonly Settings s; readonly Action changed;
         FlowLayoutPanel page; // the column the next controls go into: two columns keep the window low enough for small screens
-        public readonly Label MacState = new Label();
+        public readonly Label MacState = new Label(), DeviceList = new Label();
 
-        // changed: called after every change. mac: Connect, Test, Bring to PC, Report, Help; startWithWindows: read and write.
+        // changed: called after every change. mac: Connect, Test, Bring here, Report, Help; startWithWindows: read and write.
         readonly Func<Hotkey, string> setKey; readonly Action<bool> keyActive;
 
         // setKey: returns why a key can't be used, or null; keyActive(false) pauses the switch key while a new one is pressed.
@@ -44,9 +44,10 @@ namespace MagicBridge
             Heading("Screen");
             Check("F1/F2 darken the picture (if the monitor ignores brightness)", s.DimPicture, delegate(bool v) { s.DimPicture = v; });
             Heading("Mac");
+            MacState.AutoSize = true; MacState.Margin = new Padding(3, 2, 3, 2); page.Controls.Add(MacState);
             SwitchKey(key);
-            MacState.AutoSize = true; MacState.Margin = new Padding(3, 2, 3, 6); page.Controls.Add(MacState);
-            Buttons(new string[] { "Connect to Mac...", "Test connection", "Bring to PC" }, mac[0], mac[1], mac[2]);
+            DeviceList.AutoSize = true; DeviceList.ForeColor = Color.DimGray; DeviceList.Margin = new Padding(3, 0, 3, 6); page.Controls.Add(DeviceList);
+            Buttons(new string[] { "Connect to Mac...", "Test connection", "Bring here" }, mac[0], mac[1], mac[2]);
             Heading("General");
             Check("Start with Windows", startsWithWindows(), startWithWindows);
             Check("Only work while an Apple keyboard or mouse is connected", s.OnlyWithAppleKeyboard, delegate(bool v) { s.OnlyWithAppleKeyboard = v; });
@@ -95,7 +96,7 @@ namespace MagicBridge
         void SwitchKey(string now)
         {
             FlowLayoutPanel row = new FlowLayoutPanel(); row.AutoSize = true; row.Margin = new Padding(0, 0, 0, 4);
-            Label l = new Label(); l.Text = "Switch key (moves keyboard and mouse)"; l.AutoSize = true; l.Margin = new Padding(3, 7, 8, 3);
+            Label l = new Label(); l.Text = "Switch key"; l.AutoSize = true; l.Margin = new Padding(3, 7, 8, 3);
             ComboBox b = new ComboBox(); b.DropDownStyle = ComboBoxStyle.DropDownList; b.Width = 170;
             Action<string> fill = null; bool filling = false;
             fill = delegate(string current)

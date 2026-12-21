@@ -43,10 +43,11 @@ do {
     b.devices = ["4C-57-00-00-00-01 Magic Mouse", "rubbish"]; check("devices are kept, rubbish is not", b.devices == ["4C-57-00-00-00-01 Magic Mouse"] && b.status == "READY")
     b.toPC(); check("no PC", said().last == "The PC isn't reachable. Nothing was changed." && r.here.count == 2)
     r.ready = false; check("no Bluetooth", answer(b, "status") == ["Bluetooth is off, or MagicBridge is not allowed to use it"]); r.ready = true
-    check("unknown command", answer(b, "rm -rf /") == [] && answer(b, "") == []); check("no PC in the report", b.report().contains("PC: no answer"))
+    check("unknown command", answer(b, "rm -rf /") == [] && answer(b, "") == []); check("no PC in the report", b.report().contains("PC: no answer")); check("test without a PC", b.test().contains("isn't connected"))
     r.here = []; r.stuck = true; check("grab fails", answer(b, "grab") == ["FAILED 4C-57-00-00-00-01"])
     r.onPair = { r.onPair = {}; b.release([]) }; check("a release ends a running grab", answer(b, "grab") == ["FAILED"])
     var n = 0; b.answer("listen") { _ in n += 1; return n < 3 }; check("listening ends with the connection", n == 3 && b.pcOnline)
+    b.pingWait = 0.3; check("test: an old PC doesn't answer", b.test().contains("didn't answer"))
 }
 // Fetching the devices to this Mac
 do {
@@ -67,7 +68,8 @@ do {
     m.choose(m.devices[1], true); check("choose", b.devices.count == 2); m.choose(m.devices[0], false); check("unchoose", b.devices == ["d1-91-00-00-00-09 Pebble"])
     r.here = []; m.refresh(); check("not here now", m.devices.count == 1 && !m.devices[0].here); r.ready = false; m.refresh(); check("without Bluetooth", !m.bluetooth)
     m.login(true); check("start with Mac", m.atLogin); denied = true; m.login(false); check("macOS refuses", m.atLogin && m.denied)
-    try! Data(count: 32).write(to: s.keyFile); m.refresh(); check("known PC is off", m.pc.hasPrefix("Not reachable")); var n = 0; b.answer("listen") { _ in n += 1; return n < 2 }; m.refresh(); check("PC connected", m.pc == "Connected")
+    try! Data(count: 32).write(to: s.keyFile); m.refresh(); check("known PC is off", m.pc.hasPrefix("Not reachable")); var n = 0; b.answer("listen") { _ in n += 1; return n < 2 }; m.refresh(); check("PC connected", m.pc == "Connected" && !m.notSetUp)
+    b.pingWait = 0.2; m.test(); check("testing", m.testResult == "Testing…"); RunLoop.current.run(until: Date().addingTimeInterval(0.8)); check("test result shown", m.testResult?.contains("didn't answer") == true)
 }
 // KeyBridge
 do {

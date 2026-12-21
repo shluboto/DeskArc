@@ -1,6 +1,6 @@
 // Test stand-in for the Mac app: the real connection and switching code with pretend Bluetooth devices.
 //   server <folder> <port>      files in <folder> steer it: go = press F16, report = copy the report, cable = a cable is plugged in,
-//   give = Bring Keyboard and Mouse Here, refuse = click Don't allow, closed = Settings is closed, off = no Bluetooth, stuck1 / stuck2 = that device doesn't answer, quit
+//   give = Bring Here, ping = Test Connection (answer in ping.txt), refuse = click Don't allow, closed = Settings is closed, off = no Bluetooth, stuck1 / stuck2 = that device doesn't answer, quit
 import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -29,6 +29,7 @@ while true {
     if flag("go") { try? FileManager.default.removeItem(at: dir.appendingPathComponent("go")); bridge.toPC(); print("done") }
     if flag("give") { try? FileManager.default.removeItem(at: dir.appendingPathComponent("give")); bridge.bringHere(); print("done") }
     if flag("report") { try? FileManager.default.removeItem(at: dir.appendingPathComponent("report")); try? bridge.report().write(to: dir.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8) }
+    if flag("ping") { try? FileManager.default.removeItem(at: dir.appendingPathComponent("ping")); try? bridge.test().write(to: dir.appendingPathComponent("ping.txt"), atomically: true, encoding: .utf8) }
     if flag("quit") { exit(0) }
     Thread.sleep(forTimeInterval: 0.05)
 }

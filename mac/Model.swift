@@ -10,6 +10,10 @@ final class Model: ObservableObject {
     @Published var pc = ""
     @Published var atLogin = false
     @Published var recording = false
+    @Published var notSetUp = true
+    @Published var testResult: String?
+    // Menu actions that the Settings window offers too; the app fills them in.
+    var bringHere: () -> Void = {}, copyReport: () -> Void = {}, showLog: () -> Void = {}
     // The switch key; setKey answers why a key can't be used, or nil. pauseKey stops it while a new one is pressed.
     @Published var key = Hotkey.f16
     @Published var keyName = "F16"
@@ -42,7 +46,8 @@ final class Model: ObservableObject {
         var list = lines.map { l in Device(id: l[0].lowercased(), name: l.count > 1 ? l[1] : l[0], chosen: true, here: paired.contains { $0.address.lowercased() == l[0].lowercased() }) }
         for p in paired where !list.contains(where: { $0.id == p.address.lowercased() }) { list.append(Device(id: p.address.lowercased(), name: p.name, chosen: false, here: true)) }
         devices = list
-        pc = bridge.pcOnline ? "Connected" : server.key == nil ? "Not set up yet" : "Not reachable: is the PC on, and is MagicBridge running there?"
+        notSetUp = server.key == nil
+        pc = bridge.pcOnline ? "Connected" : notSetUp ? "Not set up yet" : "Not reachable: is the PC on, and is MagicBridge running there?"
         atLogin = system.startsAtLogin()
     }
 
@@ -77,6 +82,11 @@ final class Model: ObservableObject {
         choose(k, k.name(char: chars))
     }
     func stopRecording() { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil; recording = false; pauseKey(false) }
+
+    func test() {
+        testResult = "Testing…"
+        DispatchQueue.global().async { [self] in let r = bridge.test(); DispatchQueue.main.async { self.testResult = r } }
+    }
 
     func login(_ on: Bool) {
         do { try system.setStartAtLogin(on) } catch { bridge.log("start at login: \(error.localizedDescription)") }

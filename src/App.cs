@@ -98,7 +98,7 @@ namespace MagicBridge
             Native.SoftDim = delegate(int d) { ui.Post(delegate { dimmer.Change(d); }, null); };
             switcher.MacMoved = delegate(string l) { ui.Post(delegate { Config.Mac = l; Config.Save(s); }, null); };
             switcher.Scan = NetworkScan.Run; switcher.Prepare = delegate { Switcher.Log("scroll filter prepared: " + ScrollTask.RunAndWait(8000)); }; switcher.Report = delegate { return Report.Text(switcher, false); };
-            switcher.Known = Address.Find(Config.Devices, false); switcher.Remembered = delegate(List<ulong> l) { ui.Post(delegate { Config.Devices = Address.Join(l); Config.Save(s); }, null); };
+            switcher.Recall(Config.Devices); switcher.Remembered = delegate(string l) { ui.Post(delegate { Config.Devices = l; Config.Save(s); }, null); };
             switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
             try { special = new SpecialKeys(); } catch (Exception e) { Switcher.Log("special keys: " + e.Message); }
@@ -290,7 +290,7 @@ namespace MagicBridge
             ToolStripMenuItem state = new ToolStripMenuItem(State()); state.Enabled = false; m.Add(state);
             m.Add(new ToolStripSeparator());
             ToolStripMenuItem move = Item("Move to Mac", false, delegate { switcher.ToMac(); }); move.ShortcutKeyDisplayString = s.SwitchKey; m.Add(move);
-            m.Add(Item("Bring to PC", false, delegate { switcher.ToPc(); }));
+            m.Add(Item("Bring here", false, delegate { switcher.ToPc(); }));
             m.Add(new ToolStripSeparator());
             m.Add(Item("Settings...", false, ShowSettings));
             m.Add(Item("Check for updates...", false, CheckForUpdates));
@@ -326,7 +326,11 @@ namespace MagicBridge
                     delegate { try { System.Diagnostics.Process.Start(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Help.txt")); } catch (Exception) { } } },
                 AutoStart, SetAutoStart, s.SwitchKey, SetSwitchKey, delegate(bool on) { if (on) SetSwitchKey(Hotkey.Parse(s.SwitchKey)); else Native.UnregisterHotKey(hot.Handle, 2); });
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 1000;
-            t.Tick += delegate { settings.MacState.Text = State().Substring(13); }; t.Start(); settings.MacState.Text = State().Substring(13);
+            EventHandler show = delegate {
+                settings.MacState.Text = "Status: " + State().Substring(13);
+                string[] d = switcher.DeviceList(); settings.DeviceList.Text = d.Length == 0 ? "No devices known yet: move them here once with the Mac on." : string.Join("\n", d);
+            };
+            t.Tick += show; t.Start(); show(null, null);
             settings.FormClosed += delegate { t.Dispose(); settings = null; };
             settings.Show(); settings.Activate();
         }

@@ -69,7 +69,7 @@ Press F16, then click the mouse once, because a resting Magic Mouse sleeps. Both
 network, and the devices must not be plugged in by cable. On the PC, scrolling is set up again after each move, which
 disconnects the mouse for a moment: click it once more.
 
-**If the other computer is off,** fetch the devices from the menu: "Bring Keyboard and Mouse Here" on the Mac, "Bring to PC" on the PC.
+**If the other computer is off,** choose **Bring here** in the menu of the one you're using.
 
 **If a device gets stuck,** plug it into the Mac with its cable. The Mac pairs it at once.
 
