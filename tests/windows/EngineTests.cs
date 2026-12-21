@@ -132,11 +132,12 @@ static class EngineTests
         T("+LWin +LShift +G", "-LShift +L -L +LShift", null, Layout.German, false, Place.Files); T("+LWin +LShift +G +G", "block", null, Layout.German, false, Place.Files);
         T("+LWin +Oem3@27", "-LCtrl +LAlt +Left -Left -LAlt +LCtrl", null, Layout.German, false, Place.Browser); T("+LWin +Oem7@28", "-LCtrl +LAlt +Right -Right -LAlt +LCtrl", null, Layout.German, false, Place.Files); // Ö, Ä
         T("+LWin +Oem4@1A", "-LCtrl +LAlt +Left -Left -LAlt +LCtrl", null, Layout.US, false, Place.Browser); T("+LWin +Oem6@1B", "-LCtrl +LAlt +Right -Right -LAlt +LCtrl", null, Layout.UK, false, Place.Files); // [ ]
-        T("+LWin +OemPlus@1B", "pass", null, Layout.German, false, Place.Browser); T("+LWin +Oem3@27", "pass"); // Cmd++ zooms; Cmd+Ö elsewhere is Ctrl+Ö T("+LWin +LShift +Z", "pass", s => s.MacShortcuts = false); T("+LWin +Back", "pass", s => s.MacShortcuts = false);
+        T("+LWin +OemPlus@1B", "pass", null, Layout.German, false, Place.Browser); T("+LWin +Oem3@27", "pass"); T("+LWin +LShift +Z", "pass", s => s.MacShortcuts = false); T("+LWin +Back", "pass", s => s.MacShortcuts = false); // Cmd++ zooms; Cmd+Ö elsewhere is Ctrl+Ö
         T("+LAlt +Up", "+Mask -Mask -LAlt +LCtrl +Up -Up -LCtrl +LAlt +Mask -Mask"); T("+LShift +LAlt +Down", "+Mask -Mask -LAlt +LCtrl +Down -Down -LCtrl +LAlt +Mask -Mask");
         int asked = 0; Engine e2 = new Engine(new Settings()) { Where = () => { asked++; return Place.Files; } }; Play(e2, "+LWin +C"); Check.Same("the window in front is only asked when needed", asked, 0);
         // reset lets go of everything
         { Engine e = new Engine(new Settings()); Play(e, "+LWin +Home@47"); List<Out> o = new List<Out>(); e.Reset(o); Check.Same("reset", Text(o), "-LCtrl -Num7"); Check.Same("after reset", Play(e, "+C"), "pass"); }
+        { Engine e = new Engine(new Settings()); e.Layout = Layout.US; Play(e, "+LAlt +E -E -LAlt"); e.Reset(new List<Out>()); Check.Same("no accent after reset", Play(e, "+E"), "pass"); }
         NothingSticks();
     }
 

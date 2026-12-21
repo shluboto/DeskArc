@@ -115,7 +115,7 @@ namespace MagicBridge
             foreach (int m in new List<int>(os)) Key(m, false);
             foreach (int v in remapped.Values) Key(v, false);
             os.Clear(); cmdHeld.Clear(); optHeld.Clear(); passed.Clear(); swallowed.Clear(); remapped.Clear();
-            fnHeld = altTab = physLCtrl = physLAlt = fakeSwallowed = ctrlWin = false;
+            fnHeld = altTab = physLCtrl = physLAlt = fakeSwallowed = ctrlWin = false; dead = '\0';
         }
 
         // ---- modifiers ----
