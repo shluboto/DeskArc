@@ -102,11 +102,10 @@ namespace MagicBridge
             switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
             try { special = new SpecialKeys(); } catch (Exception e) { Switcher.Log("special keys: " + e.Message); }
-            string busy = SetSwitchKey(Hotkey.Parse(s.SwitchKey));
+            TakeSwitchKey();
             InstallHook(); Refresh(); tray.Visible = true;
-            if (busy != null) tray.ShowBalloonTip(5000, "MagicBridge", busy + " Choose another switch key in Settings.", ToolTipIcon.Warning);
             if (Config.MacKey.Length == 0) ui.Post(delegate { AskMac(); }, null);
-            timer.Interval = 3000; timer.Tick += delegate { Look(); Refresh(); }; timer.Start();
+            timer.Interval = 3000; timer.Tick += delegate { Look(); Refresh(); if (!keyTaken) TakeSwitchKey(); }; timer.Start();
             EventWaitHandle again = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowSettingsEvent);
             Thread wait = new Thread(delegate() { while (again.WaitOne()) ui.Post(delegate { ShowSettings(); }, null); }); wait.IsBackground = true; wait.Start();
             SystemEvents.UserPreferenceChanged += delegate { ui.Post(delegate { tray.Icon = MakeIcon(active); }, null); }; // light or dark taskbar
@@ -301,6 +300,16 @@ namespace MagicBridge
         {
             return "MagicBridge: " + (!s.Enabled ? "off (click the icon)" : active ? "on" : "waiting for an Apple keyboard") +
                 (Config.MacKey.Length == 0 ? ", no Mac connected" : switcher != null && switcher.Listening ? ", Mac connected" : ", Mac not reachable");
+        }
+
+        // Right after an update the old program may still hold the key for a moment, so a refused key is tried again for half a minute.
+        bool keyTaken; int keyTries;
+        void TakeSwitchKey()
+        {
+            string busy = SetSwitchKey(Hotkey.Parse(s.SwitchKey));
+            keyTaken = busy == null || ++keyTries > 10;
+            if (busy == null) { if (keyTries > 0) Switcher.Log("switch key " + s.SwitchKey + " taken after " + keyTries + " tries"); }
+            else if (keyTaken) { Switcher.Log("switch key: " + busy); tray.ShowBalloonTip(5000, "MagicBridge", busy + " Choose another switch key in Settings.", ToolTipIcon.Warning); }
         }
 
         // Returns why the key can't be used, or null. The old key stays when the new one fails.
