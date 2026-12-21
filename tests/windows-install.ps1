@@ -53,11 +53,10 @@ Check 'the saved copy was used' ((Get-Content -Raw "$env:ProgramData\MagicBridge
 Check 'driver file' (Test-Path "$env:SystemRoot\System32\drivers\applewirelessmouse.sys")
 $task = Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue
 Check 'repair task runs as SYSTEM' ($task -and $task.Principal.UserId -in 'SYSTEM', 'S-1-5-18')
-Check 'scroll filter' ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse')
-
-# the repair, after Windows forgot the filter; the running app may be faster than this test
-As-System "delete `"HKLM\$mouse`" /v LowerFilters /f"
-Start-ScheduledTask 'MagicBridge mouse repair'; Check 'repaired' (Wait-For { (Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse' })
+# The pretend mouse has an entry but isn't connected, like a mouse that moved to the Mac: it must start without the filter
+Check 'no filter for a mouse that isn''t here' (-not ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse'))
+As-System "add `"HKLM\$mouse`" /v LowerFilters /t REG_MULTI_SZ /d applewirelessmouse /f"
+Start-ScheduledTask 'MagicBridge mouse repair'; Check 'the repair takes it off again' (Wait-For { -not ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse') })
 
 # a PC that is connected to a Mac starts as well (2.4.0 and 2.5.0 didn't)
 Get-Process MagicBridge -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1

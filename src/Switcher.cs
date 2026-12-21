@@ -30,6 +30,7 @@ namespace MagicBridge
             Thread t = new Thread(ListenLoop); t.IsBackground = true; t.Start();
         }
 
+        public Action BeforePairing = delegate { }; // takes the scroll filter off the entry of a mouse that isn't here (ScrollDriver.Repair)
         public Action<string> MacMoved; // called with the new address when the Mac was found at another address
         // The Mac's devices and their names as last heard, so they can be fetched and shown while the Mac is off.
         // Remembered saves them in the form Recall reads.
@@ -221,6 +222,7 @@ namespace MagicBridge
         {
             // The Mac had them until now, so a pairing left on this PC is out of date.
             foreach (ulong a in d) if (!Radio.Connected(a)) Log("drop old pairing " + a.ToString("X12") + ": " + Radio.Release(a));
+            BeforePairing();
             List<ulong> failed = new List<ulong>();
             foreach (ulong a in d) if (!Pairing.Grab(Radio, a, 40, Log, Wait)) failed.Add(a);
             if (failed.Count == 0) notify(d.Count > 1 ? "Keyboard and mouse are on the PC." : "Connected to the PC.", false);

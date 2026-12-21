@@ -23,7 +23,7 @@ static class ScrollDriver
     public static readonly string LogFile = Path.Combine(Data, "driver.log");
 
     // Raise this when the driver setup or the repair changes: only then does an update need admin rights.
-    const int Level = 3;
+    const int Level = 4;
     const string LevelKey = "SOFTWARE\\MagicBridge";
 
     static void Log(string s)
@@ -87,7 +87,9 @@ static class ScrollDriver
             k.SetValue("ImagePath", "\\SystemRoot\\System32\\drivers\\applewirelessmouse.sys", RegistryValueKind.ExpandString);
             k.SetValue("DisplayName", "Apple Magic Mouse scrolling (MagicBridge)");
         }
-        foreach (string id in Mice()) if (AddFilter(id)) Log("filter added: " + id);
+        foreach (string id in Mice())
+            if (!Here(id)) { if (RemoveFilter(id)) Log("filter removed, mouse not here: " + id); }
+            else if (AddFilter(id)) Log("filter added: " + id);
         Directory.CreateDirectory(Programs);
         string copy = Path.Combine(Programs, "MagicBridge-Setup.exe"); // the task runs as SYSTEM, so its program is in an admin-only folder
         File.Copy(setupExe, copy, true);
@@ -98,14 +100,16 @@ static class ScrollDriver
         return first;
     }
 
-    // Started by the scheduled task after the mouse was paired again, which makes Windows forget the filter.
-    // The filter is only added to a mouse Windows has already set up: a mouse that starts with it in place doesn't work.
+    // Started by the scheduled task after the mouse was paired again, which makes Windows forget the filter, and by the app
+    // before pairing. A mouse that is paired while its entry already holds the filter doesn't work, and Windows keeps the entry
+    // of a mouse that left: so the filter goes on a mouse that is here, and comes off the entry of one that isn't.
     public static void Repair()
     {
         if (!FileOk()) { Log("repair: driver missing"); return; }
         try { File.Delete(Path.Combine(Data, "mice.txt")); } catch (Exception) { } // left by versions that wrote the filter ahead
         foreach (string id in Mice())
-            if (AddFilter(id)) { Log("repair: filter added: " + id); try { Restart(id); Log("repair: mouse restarted"); } catch (Exception e) { Log("repair: restart failed: " + e.Message); } }
+            if (!Here(id)) { if (RemoveFilter(id)) Log("repair: filter removed, mouse not here: " + id); }
+            else if (AddFilter(id)) { Log("repair: filter added: " + id); try { Restart(id); Log("repair: mouse restarted"); } catch (Exception e) { Log("repair: restart failed: " + e.Message); } }
     }
 
     public static void Remove()
@@ -155,13 +159,17 @@ static class ScrollDriver
         }
     }
 
-    static void RemoveFilter(string id)
+    // A mouse Windows has set up and that is connected now; an entry Windows keeps for a mouse that left isn't.
+    static bool Here(string id) { uint node; return CM_Locate_DevNodeW(out node, id, 0) == 0; }
+
+    static bool RemoveFilter(string id)
     {
         string[] v; using (RegistryKey r = Registry.LocalMachine.OpenSubKey(Enum + id)) v = r.GetValue("LowerFilters") as string[];
-        if (v == null || Array.IndexOf(v, Service) < 0) return;
+        if (v == null || Array.IndexOf(v, Service) < 0) return false;
         List<string> f = new List<string>(v); f.RemoveAll(delegate(string x) { return x == "" || x == Service; });
         using (RegistryKey k = Registry.LocalMachine.OpenSubKey(Enum + id, true))
             if (f.Count > 0) k.SetValue("LowerFilters", f.ToArray(), RegistryValueKind.MultiString); else k.DeleteValue("LowerFilters");
+        return true;
     }
 
     static void RestorePoint()
@@ -182,6 +190,7 @@ static class ScrollDriver
     [DllImport("setupapi.dll", SetLastError = true)] static extern bool SetupDiSetClassInstallParamsW(IntPtr set, ref DEVINFO d, ref PROPCHANGE p, int size);
     [DllImport("setupapi.dll", SetLastError = true)] static extern bool SetupDiCallClassInstaller(int function, IntPtr set, ref DEVINFO d);
     [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
+    [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint node, string id, int flags); // flags 0: present only
 
     static void Restart(string id)
     {

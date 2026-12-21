@@ -45,9 +45,10 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 - A device plugged in by cable doesn't answer over Bluetooth (pairing result 258); `Bridge.toPC` refuses then.
 - PC: never delete a pairing made seconds ago; the scroll repair (restarting the device) briefly
   disconnects the mouse → do not run it during a switch (Switcher.Busy).
-- PC: never write the scroll filter (LowerFilters) for a mouse before Windows has set it up. Tried on real hardware in 2.9.1
-  (before pairing) and 2.9.2 (between pairing and the input service), 2026-12-21: the mouse stayed dead until switched off and
-  on. `tests/windows-install.ps1` checks "nothing written ahead". The repair after setup costs one click, but works.
+- PC: a mouse that is paired while its device entry already holds the scroll filter (LowerFilters) stays dead until it is
+  switched off and on (real hardware, 2026-12-21). Windows keeps the entry of a mouse that left, so the filter goes only on a
+  mouse that is here and comes off every other entry, also right before pairing. `tests/windows-install.ps1` checks the
+  absent case; the present case needs the hardware check. The restart after adding the filter costs one click, but works.
 - An update runs the installed version's updater, so a fix to the updater helps only from the next update. Before a release
   that changes Check for Updates, try it on both computers; a broken updater leaves only installing the new version by hand.
 - Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:

@@ -98,7 +98,7 @@ namespace MagicBridge
             Native.SoftDimActive = delegate { return dimmer.Active; };
             Native.SoftDim = delegate(int d) { ui.Post(delegate { dimmer.Change(d); }, null); };
             switcher.MacMoved = delegate(string l) { ui.Post(delegate { Config.Mac = l; Config.Save(s); }, null); };
-            switcher.Scan = NetworkScan.Run; switcher.Report = delegate { return Report.Text(switcher, false); };
+            switcher.Scan = NetworkScan.Run; switcher.BeforePairing = delegate { Switcher.Log("scroll filter checked: " + ScrollTask.RunAndWait(8000)); }; switcher.Report = delegate { return Report.Text(switcher, false); };
             switcher.Recall(Config.Devices); switcher.Remembered = delegate(string l) { ui.Post(delegate { Config.Devices = l; Config.Save(s); }, null); };
             switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
