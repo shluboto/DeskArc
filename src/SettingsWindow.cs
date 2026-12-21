@@ -37,7 +37,7 @@ namespace MagicBridge
             devices.FlowDirection = FlowDirection.TopDown; devices.WrapContents = false; devices.AutoSize = true; devices.Margin = new Padding(0);
             page.Controls.Add(devices);
             page.Controls.Add(Card("Switch key", "Moves keyboard and mouse to the other computer", SwitchKey(key)));
-            page.Controls.Add(Card("Connect, test or fetch", null, Buttons(new string[] { "Connect to Mac...", "Test connection", "Bring here" }, mac[0], mac[1], mac[2])));
+            page.Controls.Add(Card("", null, Buttons(new string[] { "Connect to Mac...", "Test connection", "Bring here" }, mac[0], mac[1], mac[2])));
 
             Heading("Mouse");
             page.Controls.Add(Card("Reverse scroll direction", "Scroll the other way round", Switch(s.ReverseScroll, delegate(bool v) { s.ReverseScroll = v; changed(); })));
@@ -106,15 +106,19 @@ namespace MagicBridge
             p.CloseFigure(); return p;
         }
 
+        // Buttons get their size from their text here: an auto-sized row would be measured before its buttons are.
         static Control Buttons(string[] names, params Action[] actions)
         {
-            FlowLayoutPanel row = new FlowLayoutPanel(); row.AutoSize = true; row.WrapContents = false; row.Margin = new Padding(0);
+            Panel row = new Panel(); row.BackColor = Color.White; int x = 0;
+            Font f = new Font("Segoe UI", 9.75f);
             for (int i = 0; i < names.Length; i++)
             {
-                Button b = new Button(); b.Text = names[i]; b.AutoSize = true; b.FlatStyle = FlatStyle.System; b.Margin = new Padding(6, 0, 0, 0);
+                Button b = new Button(); b.Text = names[i]; b.Font = f; b.FlatStyle = FlatStyle.System;
+                b.Size = new Size(Math.Max(80, TextRenderer.MeasureText(names[i], f).Width + 28), 30); b.Location = new Point(x, 0);
                 Action a = actions[i]; b.Click += delegate { a(); };
-                row.Controls.Add(b);
+                row.Controls.Add(b); x += b.Width + 8;
             }
+            row.Size = new Size(x - 8, 30);
             return row;
         }
 
