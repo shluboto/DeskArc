@@ -43,8 +43,8 @@ MagicBridge - Apple keyboard and mouse on Windows 11
 2. MOUSE SCROLLING
    Works at once, without a driver: hold the right mouse button and move the mouse up,
    down, left or right. A normal right-click still works. Holding right Cmd and moving
-   the mouse does the same. "Reverse scroll direction" is in the menu.
-   While this is on, dragging with the right button isn't available; turn it off there.
+   the mouse does the same. "Reverse scroll direction" is in Settings.
+   Dragging with the right button isn't available while MagicBridge is on.
 
    Swiping on the mouse works after the setup and one restart. It pauses while the mouse
    is charging by cable. Each time the mouse comes back from the Mac, MagicBridge sets up
