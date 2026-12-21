@@ -48,6 +48,8 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 - PC: never write the scroll filter (LowerFilters) for a mouse before Windows has set it up. Tried on real hardware in 2.9.1
   (before pairing) and 2.9.2 (between pairing and the input service), 2026-12-21: the mouse stayed dead until switched off and
   on. `tests/windows-install.ps1` checks "nothing written ahead". The repair after setup costs one click, but works.
+- An update runs the installed version's updater, so a fix to the updater helps only from the next update. Before a release
+  that changes Check for Updates, try it on both computers; a broken updater leaves only installing the new version by hand.
 - Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:
   `MacRadio.pair` waits for the device's own `isPaired`.
 - Some monitors (seen on a Philips OLED) hide brightness in HDR; DDC "succeeds" but reads back unchanged → verify by read-back.
