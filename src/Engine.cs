@@ -11,7 +11,7 @@ namespace MagicBridge
             PrtSc = 0x2C, Ins = 0x2D, Del = 0x2E, LWin = 0x5B, RWin = 0x5C, F1 = 0x70, F3 = 0x72, F4 = 0x73, F11 = 0x7A, F12 = 0x7B,
             LShift = 0xA0, RShift = 0xA1, LCtrl = 0xA2, RCtrl = 0xA3, LAlt = 0xA4, RAlt = 0xA5,
             Mute = 0xAD, VolDown = 0xAE, VolUp = 0xAF, Next = 0xB0, Prev = 0xB1, Play = 0xB3,
-            Minus = 0xBD, Period = 0xBE, Oem1 = 0xBA, OemPlus = 0xBB, Comma = 0xBC, Oem2 = 0xBF, Oem3 = 0xC0, Oem7 = 0xDE, Oem5 = 0xDC, Oem102 = 0xE2, Oem4 = 0xDB, Oem6 = 0xDD, // Oem4/Oem6: [ and ] (US), Ü and + (German)
+            Minus = 0xBD, Period = 0xBE, Oem1 = 0xBA, OemPlus = 0xBB, Comma = 0xBC, Oem2 = 0xBF, Oem3 = 0xC0, Oem7 = 0xDE, Oem5 = 0xDC, Oem102 = 0xE2, Oem4 = 0xDB, Oem6 = 0xDD, // Oem4/Oem6: [ and ] on a US layout
             Mask = 0xE8, NumLock = 0x90, Esc = 0x1B, Clear = 0x0C, NecEqual = 0x92; // unassigned key: stops a lone Alt/Win from opening a menu
     }
 
@@ -55,6 +55,7 @@ namespace MagicBridge
         public Layout Layout;
         char dead; // an accent waiting for the next key (US and UK: Option+E, I, N, U, `)
         public bool Extended;
+        int scan; // of the key being handled
         public bool FullScreen; // set by the caller: a full-screen app (usually a game) is in front
         public Func<Place> Where = delegate { return Place.Other; }; // asked only when a shortcut depends on the window in front
 
@@ -73,7 +74,7 @@ namespace MagicBridge
         // Returns true if the original key event must be blocked; "output" is what to send instead.
         public bool Process(int vk, int scan, bool down, List<Out> output)
         {
-            o = output;
+            o = output; this.scan = scan;
             if (IsFn(vk) || (!down && fnHeld && swallowed.Contains(vk) && IsFnCandidate(vk)))
             {
                 fnHeld = down;
@@ -324,7 +325,11 @@ namespace MagicBridge
         bool MacShortcut(int k, bool repeat)
         {
             bool shift = Shift(), option = optHeld.Count > 0 || os.Contains(VK.LAlt);
-            Place where = k == VK.Back || k == VK.Up || k == VK.Down || k == 'I' || k == VK.Oem4 || k == VK.Oem6 || (shift && k == 'G') ? Where() : Place.Other;
+            // Back and forward as a Mac with the same layout has them: Cmd+Ö / Cmd+Ä on German ones, Cmd+[ / Cmd+] elsewhere.
+            // By key place, as Windows names these keys differently per layout.
+            bool german = Layout == Layout.German || Layout == Layout.SwissGerman;
+            bool back = scan == (german ? 0x27 : 0x1A), forward = scan == (german ? 0x28 : 0x1B);
+            Place where = k == VK.Back || k == VK.Up || k == VK.Down || k == 'I' || back || forward || (shift && k == 'G') ? Where() : Place.Other;
             if (k == VK.Back)
             {
                 if (where == Place.Files) { if (!repeat) { if (option) Chord(VK.Del, false, VK.LShift); else Chord(VK.Del, false); } return true; } // Trash, or delete at once
@@ -338,7 +343,7 @@ namespace MagicBridge
                 if (k == VK.Down) { if (!repeat) Chord(VK.Enter, false); return true; }                  // open
                 if (shift && k == 'G') { if (!repeat) Chord('L', false, VK.LCtrl); return true; }        // Go to Folder: address bar
             }
-            if (where != Place.Other && (k == VK.Oem4 || k == VK.Oem6)) { Chord(k == VK.Oem4 ? VK.Left : VK.Right, false, VK.LAlt); return true; } // back, forward
+            if (where != Place.Other && (back || forward)) { Chord(back ? VK.Left : VK.Right, false, VK.LAlt); return true; } // back, forward
             if (shift && k == 'Z') { Chord('Y', false, VK.LCtrl); return true; }                         // redo
             if (k == 'G') { Chord(VK.F3, true); return true; }                                           // find next / previous
             if (k == 'H' && !shift) { if (!repeat) Do(option ? AppAction.HideOthers : AppAction.Minimize); return true; }
