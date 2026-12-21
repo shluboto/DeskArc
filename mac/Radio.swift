@@ -5,7 +5,7 @@ import IOBluetooth
 
 protocol Radio {
     var ready: Bool { get }
-    func paired() -> [(address: String, name: String)]
+    func paired() -> [(address: String, name: String)] // keyboards, mice and trackpads only: the PC switches on just their input service
     func connected(_ a: String) -> Bool
     func unpair(_ a: String)
     func pair(_ a: String) -> Int32
@@ -41,7 +41,10 @@ struct MacRadio: Radio {
             && IOBluetoothHostController.default()?.powerState == kBluetoothHCIPowerStateON }
     }
     func paired() -> [(address: String, name: String)] {
-        onMain { ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []).map { ($0.addressString ?? "", $0.name ?? "") } }
+        onMain {
+            ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []).filter { $0.deviceClassMajor == BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorPeripheral) }
+                .map { ($0.addressString ?? "", $0.name ?? "") }
+        }
     }
     func connected(_ a: String) -> Bool { onMain { IOBluetoothDevice(addressString: a)?.isConnected() ?? false } }
     func connect(_ a: String) -> Int32 { onMain { IOBluetoothDevice(addressString: a)?.openConnection() ?? -1 } }
