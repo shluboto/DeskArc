@@ -104,7 +104,7 @@ namespace MagicBridge
             hot.Pressed = switcher.ToMac;
             try { special = new SpecialKeys(); } catch (Exception e) { Switcher.Log("special keys: " + e.Message); }
             TakeSwitchKey();
-            InstallHook(); Refresh(); tray.Visible = true;
+            InstallHook(); Native.ReleaseModifiers(); Refresh(); tray.Visible = true;
             if (Config.MacKey.Length == 0) ui.Post(delegate { AskMac(); }, null);
             timer.Interval = 3000; timer.Tick += delegate { Look(); Refresh(); if (!keyTaken) TakeSwitchKey(); }; timer.Start();
             EventWaitHandle again = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowSettingsEvent);

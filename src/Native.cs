@@ -100,6 +100,20 @@ namespace MagicBridge
                 || vk == VK.RCtrl || vk == VK.RAlt || (vk >= VK.Mute && vk <= VK.Play);
         }
 
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+
+        // Lets go of modifier keys Windows still counts as held, for example when the program was replaced while one was down.
+        // The unassigned key in front keeps a lone Win or Alt from opening a menu.
+        public static void ReleaseModifiers()
+        {
+            List<Out> l = new List<Out>();
+            foreach (int vk in new int[] { VK.LWin, VK.RWin, VK.LCtrl, VK.RCtrl, VK.LAlt, VK.RAlt, VK.LShift, VK.RShift })
+                if ((GetAsyncKeyState(vk) & 0x8000) != 0) l.Add(new Out { Kind = OutKind.Key, Vk = vk, Down = false });
+            if (l.Count == 0) return;
+            l.Insert(0, new Out { Kind = OutKind.Key, Vk = VK.Mask, Down = true }); l.Insert(1, new Out { Kind = OutKind.Key, Vk = VK.Mask, Down = false });
+            Send(l);
+        }
+
         public static void Send(List<Out> items)
         {
             List<INPUT> l = new List<INPUT>();
