@@ -85,10 +85,10 @@ static class PairingTests
         Check.Same("address", Address.Parse("4c-57-00-00-00-01"), 0x4C5700000001UL); Check.Same("join", Address.Join(new List<ulong> { 0x4C5700000001UL, 1 }), "4c-57-00-00-00-01 00-00-00-00-00-01");
         Check.Same("find all", Address.Find("FAILED 4c-57-00-00-00-01 x 80:4a:00:00:00:02", false).Count, 2); Check.Same("find at line starts", Address.Find("4c-57-00-00-00-01 a 80-4a-00-00-00-02\n80-4a-00-00-00-02 b", true).Count, 2);
         Action<string> quiet = delegate { }; Action<int> none = delegate { };
-        FakeRadio r = new FakeRadio(); int prepared = 0; Check.Is("a new device", Pairing.Grab(r, 1, 40, quiet, none, delegate { prepared++; if (r.Connected(1)) prepared = 99; }) && r.did == "pair1 " && prepared == 1); Check.Is("already connected", Pairing.Grab(r, 1, 40, quiet, none, delegate { }) && r.did == "pair1 ");
-        r = new FakeRadio(); r.gone.Add(1); Check.Is("no answer", !Pairing.Grab(r, 1, 5, quiet, none, delegate { }) && r.did == "pair1 pair1 pair1 pair1 pair1 ");
-        r = new FakeRadio(); r.paired.Add(1); r.shy.Add(1); Check.Is("an old pairing is replaced", !Pairing.Grab(r, 1, 7, quiet, none, delegate { }) && r.did == "release1 pair1 ");
-        r = new FakeRadio(); r.shy.Add(1); string log = ""; Check.Is("a new pairing is never removed", !Pairing.Grab(r, 1, 40, delegate(string s) { log += s; }, none, delegate { }) && r.did == "pair1 " && log.Contains("waiting for it"));
+        FakeRadio r = new FakeRadio(); Check.Is("a new device", Pairing.Grab(r, 1, 40, quiet, none) && r.did == "pair1 "); Check.Is("already connected", Pairing.Grab(r, 1, 40, quiet, none) && r.did == "pair1 ");
+        r = new FakeRadio(); r.gone.Add(1); Check.Is("no answer", !Pairing.Grab(r, 1, 5, quiet, none) && r.did == "pair1 pair1 pair1 pair1 pair1 ");
+        r = new FakeRadio(); r.paired.Add(1); r.shy.Add(1); Check.Is("an old pairing is replaced", !Pairing.Grab(r, 1, 7, quiet, none) && r.did == "release1 pair1 ");
+        r = new FakeRadio(); r.shy.Add(1); string log = ""; Check.Is("a new pairing is never removed", !Pairing.Grab(r, 1, 40, delegate(string s) { log += s; }, none) && r.did == "pair1 " && log.Contains("waiting for it"));
         byte[] c = Pairing.Confirmation(0x0102, 3, 123456); Check.Is("confirm a number", c.Length == 48 && c[0] == 2 && c[1] == 1 && c[8] == 3 && BitConverter.ToInt32(c, 12) == 123456);
         c = Pairing.Confirmation(1, 1, 0); Check.Is("old PIN devices", Encoding.ASCII.GetString(c, 12, 4) == "0000" && c[28] == 4);
     }

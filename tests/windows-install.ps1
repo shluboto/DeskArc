@@ -67,9 +67,9 @@ Add-Content "$env:APPDATA\MagicBridge\settings.ini" "Mac=192.0.2.7`r`nMacKey=$([
 Start-Process $app; Start-Sleep 5; Picture '6-with-mac'
 Check 'starts with a Mac set up' (Get-Process MagicBridge -ErrorAction SilentlyContinue)
 Check 'no crash' (-not (Test-Path "$env:APPDATA\MagicBridge\crash.log"))
-# Windows deletes the mouse when it is paired again; the filter is written ahead for its return
+# A mouse that starts with the filter in place doesn't work, so nothing is written for a mouse that isn't there
 As-System "delete `"HKLM\$mouse`" /f"; Check 'pretend mouse removed' (-not (Test-Path "HKLM:\$mouse"))
-Start-ScheduledTask 'MagicBridge mouse repair'; Check 'filter prepared for its return' (Wait-For { (Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse' })
+Start-ScheduledTask 'MagicBridge mouse repair'; Start-Sleep 5; Check 'nothing written ahead' (-not (Test-Path "HKLM:\$mouse"))
 
 # update, as the app does it; "Start with Windows" was switched off before
 Remove-ItemProperty $run MagicBridge; $old = (Get-Process MagicBridge).Id
