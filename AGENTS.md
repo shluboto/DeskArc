@@ -50,6 +50,10 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   in place at pairing, and stayed dead, also without the filter, until it was removed in Windows' Bluetooth settings and
   the PC restarted. With a clean entry the repair (filter, then restart) brought it back in 1.5 s without a click.
   `tests/windows-install.ps1` checks the absent case; the present case needs the hardware check.
+- PC: swipe scrolling needs a kernel filter driver; a normal app can't do it. The Magic Mouse is one HID collection of usage
+  page 1 / usage 2 (mouse), which Windows' mouse driver holds exclusively (opening it fails with access denied), and its
+  touch data travels in those reports (tested on the real mouse, 2026-12-21). A driver of our own needs paid signing, so
+  Apple's driver stays.
 - An update runs the installed version's updater, so a fix to the updater helps only from the next update. Before a release
   that changes Check for Updates, try it on both computers; a broken updater leaves only installing the new version by hand.
 - Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:
