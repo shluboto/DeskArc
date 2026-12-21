@@ -223,9 +223,19 @@ namespace MagicBridge
             // The Mac had them until now, so a pairing left on this PC is out of date.
             foreach (ulong a in d) if (!Radio.Connected(a)) Log("drop old pairing " + a.ToString("X12") + ": " + Radio.Release(a));
             BeforePairing();
+            // The devices work as soon as they are connected, seconds before the last step returns, so that is when it is said.
+            string arrived = d.Count > 1 ? "Keyboard and mouse are on the PC." : "Connected to the PC.";
+            int told = 0; bool done = false;
+            Thread watch = new Thread(delegate()
+            {
+                while (!done && !d.TrueForAll(Radio.Connected)) Thread.Sleep(200);
+                if (!done && Interlocked.Exchange(ref told, 1) == 0) notify(arrived, false);
+            });
+            watch.IsBackground = true; watch.Start();
             List<ulong> failed = new List<ulong>();
             foreach (ulong a in d) if (!Pairing.Grab(Radio, a, 40, Log, Wait)) failed.Add(a);
-            if (failed.Count == 0) notify(d.Count > 1 ? "Keyboard and mouse are on the PC." : "Connected to the PC.", false);
+            done = true;
+            if (failed.Count == 0) { if (Interlocked.Exchange(ref told, 1) == 0) notify(arrived, false); }
             else if (failed.Count < d.Count) notify("Only part arrived on the PC. The rest goes back to the Mac - click the mouse to wake it.", true);
             else notify("Couldn't connect to the PC. If a device stays stuck, plug it into the Mac with its cable.", true);
             return failed;

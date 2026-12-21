@@ -33,7 +33,9 @@ static class SwitcherTests
         w.Test(); Check.Is("test", Said("Mac is reachable. 2 device(s)")); Idle(w);
         w.ToPc(); Check.Is("bring to the PC", Said("are on the PC") && r.Connected(M) && r.Connected(K)); Idle(w);
         w.ToMac(); Check.Is("to the Mac", Said("are on the Mac") && !r.Paired(M) && !r.Paired(K)); Idle(w);
-        Flag("go"); Check.Is("F16 on the Mac", Said("are on the PC") && r.Connected(M) && r.Connected(K)); Idle(w);
+        Flag("go"); Check.Soon(delegate { return r.Connected(M) && r.Connected(K) && !w.Busy; }); Thread.Sleep(500);
+        int arrived; lock (said) arrived = said.Count(x => x.Contains("are on the PC"));
+        Check.Is("F16 on the Mac, said once", Said("are on the PC") && arrived == 1); Idle(w);
         Check.Is("the keys are let go on the way out", Keys(w)); Idle(w);
 
         w.ToMac(); Check.Is("back to the Mac", Said("are on the Mac")); Idle(w);
