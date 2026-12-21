@@ -92,11 +92,12 @@ namespace MagicBridge
         DateTime lastFind = DateTime.MinValue;
 
         // Looks for the Mac in the local network (the PC's own /24 networks). Returns the new address or null.
-        string Find(string old)
+        // The background looks at most every 30 s, so a Mac that is off costs little; someone pressing a key is answered at once.
+        string Find(string old, bool now)
         {
             lock (findGate)
             {
-                if ((DateTime.Now - lastFind).TotalSeconds < 30) return null;
+                if (!now && (DateTime.Now - lastFind).TotalSeconds < 30) return null;
                 lastFind = DateTime.Now;
             }
             Log("looking for the Mac in the network...");
@@ -118,7 +119,7 @@ namespace MagicBridge
         string Reach(string address)
         {
             if (Run(address, "status", 12) != "") return address;
-            string l = Find(address);
+            string l = Find(address, true);
             if (l != null) notify("Found the Mac at its new address.", false);
             return l ?? address;
         }
@@ -252,7 +253,7 @@ namespace MagicBridge
                 if (address != "")
                     try
                     {
-                        if (fails >= 3) { fails = 0; Find(address); address = mac; } // the Mac may have a new address
+                        if (fails >= 1) { fails = 0; Find(address, false); address = mac; } // the Mac may have a new address
                         // the Mac sends a sign of life every few seconds
                         using (Link l = Link.Open(address, key, "listen", 20000))
                         {

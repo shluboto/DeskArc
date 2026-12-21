@@ -67,7 +67,8 @@ static class SwitcherTests
         w = New(r); w.SetMac("127.0.0.9", key); w.ToPc(); Check.Is("the Mac is gone and unknown", Said("hasn't told this PC its devices")); Idle(w); w.Test(); Check.Is("test: gone", Said("no connection")); Idle(w);
         r.Release(M); r.Release(K); w.Known = new List<ulong> { M, K }; w.ToPc(); Check.Is("fetched while the Mac is off", Said("are on the PC") && r.Connected(M) && r.Connected(K)); Idle(w);
         r.Release(K); r.gone.Add(K); w.ToPc(); Check.Is("a device that won't come", Said("Switch the device off and on")); Idle(w); r.gone.Clear();
-        byte[] wrong = (byte[])key.Clone(); wrong[0] ^= 1; w = New(r); int scans = 0; w.Scan = delegate { scans++; return new string[0]; }; w.SetMac("127.0.0.1", wrong); w.Start(); Check.Is("a Mac that refuses the key is looked for", Check.Soon(delegate { return scans == 1; })); w.Stop();
+        byte[] wrong = (byte[])key.Clone(); wrong[0] ^= 1; w = New(r); int scans = 0; w.Scan = delegate { scans++; return new string[0]; }; w.SetMac("127.0.0.1", wrong); w.Start(); Check.Is("a Mac that refuses the key is looked for", Check.Soon(delegate { return scans == 1; }));
+        w.Test(); Check.Is("a key press looks again at once", Check.Soon(delegate { return scans == 2; })); Idle(w); w.Stop();
         w = New(new Broken()); w.SetMac("127.0.0.1", key); w.ToMac(); Check.Is("errors are shown", Said("Switching failed: radio broke")); Idle(w);
         Check.Is("the log", File.ReadAllText(Path.Combine(Config.Dir, "switch.log")).Contains("grab -> GRABBED")); string d = Config.Dir; Config.Dir = Path.Combine(d, "missing"); Switcher.Log("no folder"); Config.Dir = d;
         Flag("quit");
