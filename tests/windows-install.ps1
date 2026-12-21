@@ -40,7 +40,7 @@ $url = [regex]::Match((Get-Content -Raw setup/ScrollDriver.cs), 'Url = "([^"]+)"
 $p = Start-Process $setup -PassThru; Start-Sleep 4; Picture '1-install'
 Press $p; Check 'copied' (Wait-For { Test-Path $app }); Start-Sleep 5; Picture '2-driver'
 Check 'the driver waits for an answer' (-not (Test-Path $driver)); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
- Check 'driver set up' (Wait-For { Test-Path $driver })
+Check 'driver set up' (Wait-For { Test-Path $driver })
 Start-Sleep 8; Picture '3-last-page'
 Check 'the app waits for Finish' (-not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
 Press $p; Check 'the app runs after Finish' (Wait-For { Get-Process MagicBridge -ErrorAction SilentlyContinue }); Start-Sleep 6; Picture '4-connect'

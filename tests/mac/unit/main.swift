@@ -105,7 +105,7 @@ do {
     check("hello", talk([text("MB1 hello")]) == text("MB1 x")); check("nonsense", talk([text("GET / HTTP/1.1")]).isEmpty); check("empty message", talk([frame(Data())]).isEmpty); check("too long", talk([Data([0xFF, 0xFF, 0xFF, 0xFF])]).isEmpty); check("cut off", talk([Data([0, 0])]).isEmpty)
     let b64 = { (n: Int) in Data(count: n).base64EncodedString() }
     check("pairing with a bad key", talk([text("MB1 pair\npc\n\(b64(10))\nAQAB\n\(b64(32))")]).isEmpty); check("pairing with an impossible key", talk([text("MB1 pair\npc\n\(b64(256))\n\(b64(0))\n\(b64(32))")]).isEmpty)
-    let n = Data((0..<256).map { _ in UInt8.random(in: 0...255) } ); var odd = n; odd[0] |= 0x80; odd[255] |= 1
+    let n = Data((0..<256).map { _ in UInt8.random(in: 0...255) }); var odd = n; odd[0] |= 0x80; odd[255] |= 1
     let r = talk([text("MB1 pair\npc\n\(odd.base64EncodedString())\nAQAB\n\(b64(32))"), frame(Data(count: 32))]); check("a number that breaks its promise", r.count > 300 && s.key == nil)
     check("a PC we don't know", talk([text("MB1 open\nabc\n\(b64(32))")]) == text("unknown"))
     let k = Data(count: 32); try! k.write(to: s.keyFile); let id = SHA256.hash(data: k).prefix(8).map { String(format: "%02x", $0) }.joined()

@@ -5,12 +5,11 @@ let appVersion = "2.9.8"
 
 final class Bridge {
     let dir: URL, radio: Radio, cabled: () -> [String], tell: (String) -> Void
-    var ackWait = 130.0, grabWait = 75.0
+    var ackWait = 130.0, grabWait = 75.0, giveWait = 20.0
     private let lock = NSLock()
     private var owner = 0, switching = false
     private var take: (id: String, held: [String])?, ack: String?, lastSeen = Date.distantPast
     private var give: String?, given = false
-    var giveWait = 20.0
     private var reportRequest: String?, pcReport: (id: String, text: String)?, ping: String?, pong: String?
 
     init(dir: URL, radio: Radio, cabled: @escaping () -> [String], tell: @escaping (String) -> Void) {

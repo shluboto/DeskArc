@@ -177,7 +177,7 @@ namespace MagicBridge
             }, IntPtr.Zero);
         }
 
-        static string ClassOf(IntPtr h) { System.Text.StringBuilder s = new System.Text.StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
+        static string ClassOf(IntPtr h) { StringBuilder s = new StringBuilder(64); GetClassName(h, s, 64); return s.ToString(); }
 
         // Explorer and the desktop behave like the Finder, browsers like Safari.
         public static Place Front()
@@ -195,7 +195,6 @@ namespace MagicBridge
             catch (Exception) { return Place.Other; }
         }
 
-        // German (Germany/Austria) layout in the active window? Swiss German differs on the Mac, so it is left out.
         // The layout of the window in front. Swiss German has a Mac layout of its own, so it isn't German here.
         public static Layout KeyboardLayout()
         {
@@ -257,7 +256,7 @@ namespace MagicBridge
             if (Interlocked.Exchange(ref working, 1) == 1) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                try { int d; while ((d = Interlocked.Exchange(ref pending, 0)) != 0) 
+                try { int d; while ((d = Interlocked.Exchange(ref pending, 0)) != 0)
                 {
                     bool done = false;
                     bool lift = d > 0 && SoftDimActive != null && SoftDimActive(); // brighten: remove the darkening first

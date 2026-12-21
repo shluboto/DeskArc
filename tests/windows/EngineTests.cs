@@ -68,7 +68,7 @@ static class EngineTests
             T("+LAlt +" + p[0], "+Mask -Mask -LAlt '" + p[1] + "' +LAlt +Mask -Mask");
         T("+LAlt +Oem5", "+Mask -Mask -LAlt '\u201E' +LAlt +Mask -Mask"); T("+LAlt +Minus", "+Mask -Mask -LAlt '\u2013' +LAlt +Mask -Mask"); T("+LAlt +Period", "+Mask -Mask -LAlt '\u2026' +LAlt +Mask -Mask");
         T("+LShift +LAlt +7", "+Mask -Mask -LShift -LAlt '\\' +LShift +LAlt +Mask -Mask"); T("+LShift +LAlt +2", "+Mask -Mask -LShift -LAlt '\u201D' +LShift +LAlt +Mask -Mask");
-        T("+LShift +LAlt +Minus", "+Mask -Mask -LShift -LAlt '\u2014' +LShift +LAlt +Mask -Mask");
+        T("+LShift +LAlt +Minus", "+Mask -Mask -LShift -LAlt '\u2014' +LShift +LAlt +Mask -Mask"); T("+LAlt +E", "+Mask -Mask -LAlt '\u20AC' +LAlt +Mask -Mask"); T("+LShift +LAlt +X", "pass"); T("+LAlt +X", "pass"); T("+LAlt +L", "pass", null, Layout.Other);
         // US and UK Mac Option layers and their accents
         foreach (string p in new string[] { "G\u00A9", "2\u2122", "3\u00A3", "O\u00F8", "S\u00DF", "5\u221E" })
             T("+LAlt +" + p[0], "+Mask -Mask -LAlt '" + p[1] + "' +LAlt +Mask -Mask", null, Layout.US);
@@ -79,19 +79,20 @@ static class EngineTests
         T("+LAlt +E", "block", null, Layout.US); T("+LAlt +E -E -LAlt +E", "'\u00E9'", null, Layout.US); T("+LAlt +U -U -LAlt +LShift +O", "-LShift '\u00D6' +LShift", null, Layout.US);
         T("+LAlt +N -N -LAlt +N", "'\u00F1'", null, Layout.US); T("+LAlt +E -E -LAlt +Space", "'\u00B4'", null, Layout.US); T("+LAlt +Oem3 -Oem3 -LAlt +A", "'\u00E0'", null, Layout.UK);
         T("+LAlt +E -E -LAlt +X", "pass '\u00B4'", null, Layout.US);
-        T("+LAlt +G", "+Mask -Mask -LAlt '@' +LAlt +Mask -Mask", null, Layout.SwissGerman); T("+LShift +LAlt +7", "+Mask -Mask -LShift -LAlt '\\' +LShift +LAlt +Mask -Mask", null, Layout.SwissGerman);
-        T("+LAlt +X", "pass", null, Layout.SwissGerman); T("+LShift +LAlt +X", "pass", null, Layout.SwissGerman);
-        T("+LAlt +5", "+Mask -Mask -LAlt '{' +LAlt +Mask -Mask", null, Layout.French); T("+LShift +LAlt +Oem4", "+Mask -Mask -LShift -LAlt ']' +LShift +LAlt +Mask -Mask", null, Layout.French);
-        T("+LAlt +X", "pass", null, Layout.French);
-        foreach (string p in new string[] { "G@", "3#", "7|", "5[", "6]", "8{", "9}", "N~", "E\u20AC", "0\u2260" })
-            T("+LAlt +" + p[0], "+Mask -Mask -LAlt '" + p[1] + "' +LAlt +Mask -Mask", null, Layout.SwissGerman);
-        T("+LAlt +Oem4", "+Mask -Mask -LAlt '}' +LAlt +Mask -Mask", null, Layout.French); T("+LAlt +N", "+Mask -Mask -LAlt '~' +LAlt +Mask -Mask", null, Layout.French);
-        T("+LShift +LAlt +5", "+Mask -Mask -LShift -LAlt '[' +LShift +LAlt +Mask -Mask", null, Layout.French); T("+LShift +LAlt +L", "+Mask -Mask -LShift -LAlt '|' +LShift +LAlt +Mask -Mask", null, Layout.French);
-        T("+LShift +LAlt +Oem2", "+Mask -Mask -LShift -LAlt '\\' +LShift +LAlt +Mask -Mask", null, Layout.French); T("+LShift +LAlt +X", "pass", null, Layout.French);
         foreach (string p in new string[] { "I\u00EE", "A\u00E2" }) T("+LAlt +I -I -LAlt +" + p[0], "'" + p[1] + "'", null, Layout.US);
         T("+LAlt +U -U -LAlt +Y", "'\u00FF'", null, Layout.US); T("+LShift +LAlt +I", "+Mask -Mask -LShift -LAlt '\u02C6' +LShift +LAlt +Mask -Mask", null, Layout.US);
         T("+LShift +LAlt +N", "+Mask -Mask -LShift -LAlt '\u02DC' +LShift +LAlt +Mask -Mask", null, Layout.US); T("+LShift +LAlt +U", "+Mask -Mask -LShift -LAlt '\u00A8' +LShift +LAlt +Mask -Mask", null, Layout.US);
-        T("+LShift +LAlt +Oem1", "+Mask -Mask -LShift -LAlt '\u00DA' +LShift +LAlt +Mask -Mask", null, Layout.US); T("+LShift +LAlt +Space", "pass", null, Layout.US); T("+LAlt +E", "+Mask -Mask -LAlt '\u20AC' +LAlt +Mask -Mask"); T("+LShift +LAlt +X", "pass"); T("+LAlt +X", "pass"); T("+LAlt +L", "pass", null, Layout.Other);
+        T("+LShift +LAlt +Oem1", "+Mask -Mask -LShift -LAlt '\u00DA' +LShift +LAlt +Mask -Mask", null, Layout.US); T("+LShift +LAlt +Space", "pass", null, Layout.US);
+        // Swiss German and French
+        T("+LAlt +G", "+Mask -Mask -LAlt '@' +LAlt +Mask -Mask", null, Layout.SwissGerman); T("+LShift +LAlt +7", "+Mask -Mask -LShift -LAlt '\\' +LShift +LAlt +Mask -Mask", null, Layout.SwissGerman);
+        T("+LAlt +X", "pass", null, Layout.SwissGerman); T("+LShift +LAlt +X", "pass", null, Layout.SwissGerman);
+        foreach (string p in new string[] { "G@", "3#", "7|", "5[", "6]", "8{", "9}", "N~", "E\u20AC", "0\u2260" })
+            T("+LAlt +" + p[0], "+Mask -Mask -LAlt '" + p[1] + "' +LAlt +Mask -Mask", null, Layout.SwissGerman);
+        T("+LAlt +5", "+Mask -Mask -LAlt '{' +LAlt +Mask -Mask", null, Layout.French); T("+LShift +LAlt +Oem4", "+Mask -Mask -LShift -LAlt ']' +LShift +LAlt +Mask -Mask", null, Layout.French);
+        T("+LAlt +X", "pass", null, Layout.French);
+        T("+LAlt +Oem4", "+Mask -Mask -LAlt '}' +LAlt +Mask -Mask", null, Layout.French); T("+LAlt +N", "+Mask -Mask -LAlt '~' +LAlt +Mask -Mask", null, Layout.French);
+        T("+LShift +LAlt +5", "+Mask -Mask -LShift -LAlt '[' +LShift +LAlt +Mask -Mask", null, Layout.French); T("+LShift +LAlt +L", "+Mask -Mask -LShift -LAlt '|' +LShift +LAlt +Mask -Mask", null, Layout.French);
+        T("+LShift +LAlt +Oem2", "+Mask -Mask -LShift -LAlt '\\' +LShift +LAlt +Mask -Mask", null, Layout.French); T("+LShift +LAlt +X", "pass", null, Layout.French);
         // top row
         string[] row = { "BrightnessDown", "BrightnessUp", "+LWin +Tab -Tab -LWin", "+LWin +S -S -LWin", "+LWin +H -H -LWin", "+LWin +N -N -LWin", "+Prev -Prev", "+Play -Play", "+Next -Next", "+Mute -Mute", "+VolDown -VolDown", "+VolUp -VolUp" };
         for (int n = 1; n <= 12; n++)

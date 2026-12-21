@@ -49,7 +49,7 @@ static class SwitcherTests
 
         int from = File.ReadAllText(LogFile).Length; string remembered = null; w.Remembered = l => remembered = l; w.Known = new List<ulong>();
         w.ToMac(); Check.Is("to the Mac again", Said("are on the Mac")); Idle(w);
-        Flag("go"); Check.Is("back on the PC", Said("are on the PC"));  Idle(w);
+        Flag("go"); Check.Is("back on the PC", Said("are on the PC")); Idle(w);
         Check.Is("the PC remembers the devices", remembered != null && Address.Find(remembered, false).Count == 2 && w.Known.Count == 2);
         Switcher back = New(r); back.Recall(remembered); string[] shown = back.DeviceList();
         Check.Is("and their names, also after a restart", back.Known.Count == 2 && shown.Length == 2 && shown[0].Contains(": on this PC") && !shown[0].StartsWith(Address.Join(new List<ulong> { back.Known[0] })));

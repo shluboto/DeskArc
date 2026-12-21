@@ -53,9 +53,7 @@ namespace MagicBridge
 
         public Settings S;
         public Layout Layout;
-        char dead; // an accent waiting for the next key (US and UK: Option+E, I, N, U, `)
         public bool Extended;
-        int scan; // of the key being handled
         public bool FullScreen; // set by the caller: a full-screen app (usually a game) is in front
         public Func<Place> Where = delegate { return Place.Other; }; // asked only when a shortcut depends on the window in front
 
@@ -67,6 +65,8 @@ namespace MagicBridge
         readonly Dictionary<int, int> remapped = new Dictionary<int, int>();
         bool fnHeld, altTab, physLCtrl, physLAlt, fakeSwallowed, ctrlWin;
         List<Out> o;
+        int scan; // of the key being handled
+        char dead; // an accent waiting for the next key (US and UK: Option+E, I, N, U, `)
 
         public bool FnHeld { get { return fnHeld; } }
         public Engine(Settings s) { S = s; }

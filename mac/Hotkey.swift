@@ -32,7 +32,7 @@ struct Hotkey: Equatable {
         return nil
     }
 
-    // Saved as "code mods label".
+    // Saved as "code mods"; the name is saved on its own.
     var saved: String { "\(code) \(mods)" }
     init(code: UInt32, mods: UInt32) { self.code = code; self.mods = mods & UInt32(cmdKey | shiftKey | optionKey | controlKey) }
     init?(saved: String) {
