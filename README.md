@@ -8,7 +8,8 @@ Look for its icon, two screens joined by an arc: near the clock on Windows, in t
 ## What it does
 
 - **Keyboard:** Cmd works as Ctrl, control as the Windows key, the top row controls brightness, media and volume, and Option
-  types the characters of a German Mac layout. In full-screen games F1 to F12 stay normal F-keys.
+  types the characters of a Mac layout: German, US and UK; Swiss German and French as a first draft, see
+  [issue #5](https://github.com/shluboto/MagicBridge/issues/5). In full-screen games F1 to F12 stay normal F-keys.
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
 - **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 15 seconds.
 
@@ -18,8 +19,6 @@ keyboards and mice should work; reports are collected in [issue #6](https://gith
 The full list of keys and settings is in [Help.txt](setup/Help.txt), which Settings on the PC also opens.
 
 ## Status
-
-Version 2 is new: its connection and switching code is tested, but it has not run on a real PC yet.
 
 A personal project made for one set of hardware: Windows 11 (AMD64), a MacBook Air with Apple silicon, a Magic Keyboard
 with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layout. Other models may need changes.

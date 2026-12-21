@@ -196,10 +196,12 @@ namespace MagicBridge
         }
 
         // German (Germany/Austria) layout in the active window? Swiss German differs on the Mac, so it is left out.
-        public static bool IsGermanLayout()
+        // The layout of the window in front. Swiss German has a Mac layout of its own, so it isn't German here.
+        public static Layout KeyboardLayout()
         {
             long id = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero)).ToInt64() & 0xFFFF;
-            return id == 0x0407 || id == 0x0C07;
+            return id == 0x0407 || id == 0x0C07 ? Layout.German : id == 0x0409 ? Layout.US : id == 0x0809 ? Layout.UK
+                 : id == 0x0807 ? Layout.SwissGerman : id == 0x040C ? Layout.French : Layout.Other;
         }
 
         // ---- Apple devices ----

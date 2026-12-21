@@ -132,7 +132,7 @@ namespace MagicBridge
                 if ((k.flags & 0x10) == 0) // leave keys sent by programs (including ourselves) alone
                 {
                     List<Out> o = new List<Out>();
-                    engine.GermanLayout = Native.IsGermanLayout();
+                    engine.Layout = Native.KeyboardLayout();
                     engine.Extended = (k.flags & 1) != 0;
                     if (k.vkCode >= VK.F1 && k.vkCode <= VK.F12) engine.FullScreen = s.GameFKeys && Native.ForegroundFullScreen();
                     bool block = engine.Process(k.vkCode, k.scanCode, (k.flags & 0x80) == 0, o);
