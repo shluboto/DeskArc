@@ -70,7 +70,7 @@ the old and the new version can't talk to each other.
 
 Press F16, then click the mouse once, because a resting Magic Mouse sleeps. Both computers must be on, awake and in the same
 network, and the devices must not be plugged in by cable. On the PC, scrolling is set up again after each move, which
-disconnects the mouse for a moment: click it once more.
+pauses the mouse for a few seconds; if it doesn't come back, click it.
 
 **If the other computer is off,** choose **Bring here** in the menu of the one you're using.
 

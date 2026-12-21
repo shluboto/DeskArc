@@ -38,6 +38,7 @@ static class RepairWatchTests
         T("mouse stayed connected|asked 0", (t, c) => true);
         T("mouse reconnected after 0.5 s, called back 1x|asked 0", (t, c) => t < 4000 || c > 0);
         T("mouse reconnected after 3 s, called back 2x|asked 0", (t, c) => t < 4000 || c > 1);
+        T("mouse reconnected after 4 s, called back 2x, asked for a click|asked 1", (t, c) => t < 4000 || t >= 8000);
         T("mouse reconnected after 20 s, called back 2x, asked for a click|asked 1", (t, c) => t < 4000 || t >= 24000);
         T("mouse not back after 180 s|asked 1", (t, c) => false);
         T("stopped, the mouse is moving to the other computer|asked 0", (t, c) => true, t => t > 1000);

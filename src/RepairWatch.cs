@@ -10,7 +10,7 @@ namespace MagicBridge
         // longer paired with this PC. wait(ms) pauses; returns what happened, for the log.
         public static string Run(Func<bool> paired, Func<bool> connected, Func<bool> switching, Action<int> wait, Action reconnect, Action ask)
         {
-            const int step = 500, dropWithin = 30000, retry = 3000, grace = 7000, giveUp = 180000;
+            const int step = 500, dropWithin = 30000, retry = 3000, grace = 3500, giveUp = 180000;
             int t = 0, gone = 0, calls = 0; bool asked = false;
             while (t < giveUp)
             {
