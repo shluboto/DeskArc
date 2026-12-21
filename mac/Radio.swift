@@ -56,10 +56,12 @@ struct MacRadio: Radio {
             guard let d = IOBluetoothDevice(addressString: a), let p = IOBluetoothDevicePair(device: d) else { return -1 }
             let w = Pairing(); p.delegate = w
             let r = p.start(); if r != 0 { return r }
+            // The finished callback doesn't arrive on every Mac, so the pairing itself is watched too.
             let end = Date().addingTimeInterval(30)
-            while !w.finished && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
-            if !w.finished { p.stop() }
-            return withExtendedLifetime(w) { w.result }
+            while !w.finished && !d.isPaired() && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
+            if w.finished { return withExtendedLifetime(w) { w.result } }
+            if d.isPaired() { return 0 }
+            p.stop(); return -1
         }
     }
 }
