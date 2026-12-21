@@ -75,6 +75,9 @@ pauses the mouse for a few seconds; if it doesn't come back, click it.
 
 **If a device gets stuck,** plug it into the Mac with its cable. The Mac pairs it at once.
 
+**If the mouse is slow to respond after a pause on the PC,** open Device Manager > Bluetooth > your Bluetooth adapter >
+Power Management and untick "Allow the computer to turn off this device to save power" ([#2](https://github.com/shluboto/MagicBridge/issues/2)).
+
 ## How it works
 
 | Part | Where |
