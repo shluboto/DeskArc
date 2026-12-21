@@ -12,6 +12,9 @@ Look for its icon, two screens joined by an arc: near the clock on Windows, in t
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
 - **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 15 seconds.
 
+**Tested with** a Magic Keyboard with Numeric Keypad and a Magic Mouse 2 (both Lightning) and a German layout. Other Apple
+keyboards and mice should work; reports are collected in [issue #6](https://github.com/shluboto/MagicBridge/issues/6).
+
 The full list of keys and settings is in [Help.txt](setup/Help.txt), which Settings on the PC also opens.
 
 ## Status
