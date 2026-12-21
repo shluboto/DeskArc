@@ -69,10 +69,16 @@ static class SwitcherTests
         r.Release(K); r.gone.Add(K); w.ToPc(); Check.Is("a device that won't come", Said("Switch the device off and on")); Idle(w); r.gone.Clear();
         byte[] wrong = (byte[])key.Clone(); wrong[0] ^= 1; w = New(r); int scans = 0; w.Scan = delegate { scans++; return new string[0]; }; w.SetMac("127.0.0.1", wrong); w.Start(); Check.Is("a Mac that refuses the key is looked for", Check.Soon(delegate { return scans == 1; }));
         w.Test(); Check.Is("a key press looks again at once", Check.Soon(delegate { return scans == 2; })); Idle(w); w.Stop();
+        string log = Path.Combine(Config.Dir, "switch.log"); int at = File.ReadAllText(log).Length; scans = 0;
+        w = New(r); w.Scan = delegate { scans++; return new string[0]; }; w.FindEvery = 0; w.Wait = delegate { Thread.Sleep(20); }; w.SetMac("127.0.0.1", wrong); w.Start();
+        Check.Soon(delegate { return scans >= 3; }); w.Stop(); Check.Soon(delegate { return !w.Listening; }); string quiet = File.ReadAllText(log).Substring(at);
+        Check.Is("a sleeping Mac is looked for quietly", scans >= 3 && Count(quiet, "looked for the Mac") == 1 && Count(quiet, "listen: ") == 1);
         w = New(new Broken()); w.SetMac("127.0.0.1", key); w.ToMac(); Check.Is("errors are shown", Said("Switching failed: radio broke")); Idle(w);
         Check.Is("the log", File.ReadAllText(Path.Combine(Config.Dir, "switch.log")).Contains("grab -> GRABBED")); string d = Config.Dir; Config.Dir = Path.Combine(d, "missing"); Switcher.Log("no folder"); Config.Dir = d;
         Flag("quit");
     }
+
+    static int Count(string s, string part) { return (s.Length - s.Replace(part, "").Length) / part.Length; }
 
     static bool Keys(Switcher w) { w.ToMac(); bool k = Said("keys released"); Check.Soon(delegate { return !w.Busy; }); Flag("go"); return k && Said("are on the PC"); }
 }

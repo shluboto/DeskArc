@@ -90,6 +90,10 @@ namespace MagicBridge
         // Another computer only counts as "the Mac" if it proves that it knows the key.
         readonly object findGate = new object();
         DateTime lastFind = DateTime.MinValue;
+        public int FindEvery = 30; // seconds between background searches
+        // While the Mac sleeps, the same search and error repeat every few seconds: the log keeps one of each until something
+        // changes, so the diagnosis report still shows what happened before.
+        string lastSearch, lastListen;
 
         // Looks for the Mac in the local network (the PC's own /24 networks). Returns the new address or null.
         // The background looks at most every 30 s, so a Mac that is off costs little; someone pressing a key is answered at once.
@@ -97,12 +101,12 @@ namespace MagicBridge
         {
             lock (findGate)
             {
-                if (!now && (DateTime.Now - lastFind).TotalSeconds < 30) return null;
+                if (!now && (DateTime.Now - lastFind).TotalSeconds < FindEvery) return null;
                 lastFind = DateTime.Now;
             }
-            Log("looking for the Mac in the network...");
-            string[] found = Scan();
-            Log("computers with MagicBridge's port: " + string.Join(", ", found));
+            string[] found = Scan(); string result = "computers with MagicBridge's port: " + string.Join(", ", found);
+            bool quiet = !now && result == lastSearch; lastSearch = result;
+            if (!quiet) { Log("looked for the Mac in the network"); Log(result); }
             foreach (string ip in found)
             {
                 if (ip == old || Run(ip, "status", 10) == "") continue;
@@ -111,7 +115,7 @@ namespace MagicBridge
                 if (MacMoved != null) MacMoved(ip);
                 return ip;
             }
-            Log("Mac not found at another address");
+            if (!quiet) Log("Mac not found at another address");
             return null;
         }
 
@@ -257,7 +261,7 @@ namespace MagicBridge
                         // the Mac sends a sign of life every few seconds
                         using (Link l = Link.Open(address, key, "listen", 20000))
                         {
-                            listener = l;
+                            listener = l; lastListen = null;
                             string req;
                             while ((req = l.Next()) != null)
                             {
@@ -276,9 +280,15 @@ namespace MagicBridge
                             }
                         }
                     }
-                    catch (Exception e) { if (fails == 0) Log("listen: " + e.Message); }
+                    catch (Exception e)
+                    {
+                        string s = "listen: " + e.Message;
+                        if (s != lastListen || (DateTime.Now - began).TotalSeconds >= 15) Log(s);
+                        lastListen = s;
+                    }
                     finally { listener = null; }
-                if (address != "") fails = (DateTime.Now - began).TotalSeconds < 15 ? fails + 1 : 0;
+                if (address != "" && (DateTime.Now - began).TotalSeconds >= 15) { fails = 0; lastSearch = null; }
+                else if (address != "") fails++;
                 Wait(address == "" ? 1000 : 5000);
             }
         }
