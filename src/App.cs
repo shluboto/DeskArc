@@ -164,7 +164,7 @@ namespace MagicBridge
             {
                 ScrollTask.Run();
                 Switcher.Log("scroll driver setting missing, repair started");
-                tray.ShowBalloonTip(4000, "MagicBridge", "Setting up scrolling: the mouse pauses for a few seconds.", ToolTipIcon.Info);
+                tray.ShowBalloonTip(5000, "MagicBridge", "The mouse pauses briefly for scrolling: click it once to bring it back.", ToolTipIcon.Info);
                 WatchRepair(addr);
             }
             catch (Exception e) { Switcher.Log("repair: " + e.Message); }
@@ -180,7 +180,7 @@ namespace MagicBridge
                         delegate { return radio.Paired(addr); }, delegate { return radio.Connected(addr); },
                         delegate { return switcher.Busy; }, Thread.Sleep,
                         delegate { Switcher.Log("scroll repair: calling the mouse back: " + radio.EnableInput(addr)); },
-                        delegate { ui.Post(delegate { tray.ShowBalloonTip(6000, "MagicBridge", "The mouse is still away: click it once to bring it back.", ToolTipIcon.Info); }, null); });
+                        delegate { }); // the click was already asked for when the repair started
                     Switcher.Log("scroll repair: " + r);
                 }
                 catch (Exception e) { Switcher.Log("scroll repair: " + e.Message); }
