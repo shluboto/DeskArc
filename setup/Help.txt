@@ -58,6 +58,9 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    Click the mouse once right after pressing F16 (a resting Magic Mouse sleeps).
    Both computers must be on, awake and in the same network, and the devices must not be
    plugged in by cable. Wait about 3 minutes after a switch before you restart the PC.
+   One computer is off and has the devices? Use the other one's menu: "Bring Keyboard and
+   Mouse Here" on the Mac, "Bring to PC" on the PC. If a device doesn't come, switch it off
+   and on and try again.
    Stuck? Plug the device into the Mac with its cable: the Mac pairs it at once.
 
 4. DIAGNOSIS

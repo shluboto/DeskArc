@@ -51,9 +51,10 @@ static class ConfigTests
     {
         Settings s = Config.Load(); Check.Is("defaults", s.Enabled && s.Cmd == CmdMode.Ctrl && Config.MacKey.Length == 0);
         byte[] key = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
-        s.Enabled = false; s.Fn = FnKey.CapsLock; Config.Mac = "192.0.2.7"; Config.MacKey = key; Config.Save(s);
+        s.Enabled = false; s.Fn = FnKey.CapsLock; Config.Mac = "192.0.2.7"; Config.MacKey = key; Config.Devices = "4c-57-00-00-00-01"; Config.Save(s); Config.Devices = "";
         string f = Path.Combine(Config.Dir, "settings.ini"); Check.Is("the key is not readable on disk", !File.ReadAllText(f).Contains(Convert.ToBase64String(key)));
         File.AppendAllText(f, "nonsense\nOldSetting=1\nCmd=What\n"); Config.Mac = ""; Config.MacKey = new byte[0]; s = Config.Load();
+        Check.Is("devices come back", Config.Devices == "4c-57-00-00-00-01");
         Check.Is("settings come back", !s.Enabled && s.Fn == FnKey.CapsLock && s.Cmd == CmdMode.Ctrl && Config.Mac == "192.0.2.7" && Config.MacKey.SequenceEqual(key));
         File.WriteAllText(f, "Mac=anna@192.0.2.7\nMacKey=broken\n"); Config.Mac = ""; Config.MacKey = new byte[0]; Config.Load(); Check.Is("KeyBridge's address and a broken key are ignored", Config.Mac == "" && Config.MacKey.Length == 0);
 

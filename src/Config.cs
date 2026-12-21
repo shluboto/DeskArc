@@ -12,6 +12,7 @@ namespace MagicBridge
         public static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MagicBridge");
         public static string Mac = "";                // the Mac's address
         public static byte[] MacKey = new byte[0];    // the secret shared with the Mac, encrypted for this Windows user on disk
+        public static string Devices = "";            // the Mac's devices as last heard, see Switcher.Known
 
         // Takes over the settings of KeyBridge, the name this app had before. The Mac has to be connected again.
         public static void TakeOver(string old, string dir)
@@ -33,6 +34,7 @@ namespace MagicBridge
             {
                 int i = line.IndexOf('='); if (i < 1) continue;
                 string k = line.Substring(0, i), v = line.Substring(i + 1);
+                if (k == "Devices") { Devices = v; continue; }
                 if (k == "Mac") { if (v.IndexOf('@') < 0) Mac = v; continue; }
                 if (k == "MacKey") { try { MacKey = ProtectedData.Unprotect(Convert.FromBase64String(v), null, DataProtectionScope.CurrentUser); } catch (Exception) { } continue; }
                 FieldInfo p = typeof(Settings).GetField(k);
@@ -47,6 +49,7 @@ namespace MagicBridge
             List<string> l = new List<string>();
             foreach (FieldInfo p in typeof(Settings).GetFields()) l.Add(p.Name + "=" + p.GetValue(s));
             l.Add("Mac=" + Mac);
+            if (Devices != "") l.Add("Devices=" + Devices);
             if (MacKey.Length > 0) l.Add("MacKey=" + Convert.ToBase64String(ProtectedData.Protect(MacKey, null, DataProtectionScope.CurrentUser)));
             File.WriteAllLines(Path.Combine(Dir, "settings.ini"), l.ToArray());
         }

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.7.0.0")]
+[assembly: AssemblyVersion("2.8.0.0")]
 
 namespace MagicBridge
 {
@@ -98,6 +98,7 @@ namespace MagicBridge
             Native.SoftDim = delegate(int d) { ui.Post(delegate { dimmer.Change(d); }, null); };
             switcher.MacMoved = delegate(string l) { ui.Post(delegate { Config.Mac = l; Config.Save(s); }, null); };
             switcher.Scan = NetworkScan.Run; switcher.Prepare = delegate { Switcher.Log("scroll filter prepared: " + ScrollTask.RunAndWait(8000)); }; switcher.Report = delegate { return Report.Text(switcher, false); };
+            switcher.Known = Address.Find(Config.Devices, false); switcher.Remembered = delegate(List<ulong> l) { ui.Post(delegate { Config.Devices = Address.Join(l); Config.Save(s); }, null); };
             switcher.SetMac(Config.Mac, Config.MacKey); switcher.Start();
             hot.Pressed = switcher.ToMac;
             try { special = new SpecialKeys(); } catch (Exception e) { Switcher.Log("special keys: " + e.Message); }
@@ -289,6 +290,7 @@ namespace MagicBridge
             ToolStripMenuItem state = new ToolStripMenuItem(State()); state.Enabled = false; m.Add(state);
             m.Add(new ToolStripSeparator());
             ToolStripMenuItem move = Item("Move to Mac", false, delegate { switcher.ToMac(); }); move.ShortcutKeyDisplayString = s.SwitchKey; m.Add(move);
+            m.Add(Item("Bring to PC", false, delegate { switcher.ToPc(); }));
             m.Add(new ToolStripSeparator());
             m.Add(Item("Settings...", false, ShowSettings));
             m.Add(Item("Check for updates...", false, CheckForUpdates));

@@ -9,10 +9,12 @@ using MagicBridge;
 static class SwitcherTests
 {
     const ulong M = 0x4C5700000001, K = 0x804A00000002;
-    static string dir; static readonly List<string> said = new List<string>();
+    static string dir, LogFile; static readonly List<string> said = new List<string>();
     static void Flag(string n, bool on = true) { string p = Path.Combine(dir, n); if (on) File.WriteAllText(p, ""); else File.Delete(p); }
     static bool Said(string s) { bool r = Check.Soon(delegate { lock (said) return said.Any(x => x.Contains(s)); }); lock (said) { if (!r) Console.WriteLine("        said: " + string.Join(" / ", said.ToArray())); said.Clear(); } return r; }
     static void Idle(Switcher w) { Check.Soon(delegate { return !w.Busy; }); Thread.Sleep(400); lock (said) said.Clear(); }
+
+    static string MacLog() { try { return File.ReadAllText(Path.Combine(dir, "log.txt")); } catch (IOException) { return ""; } }
 
     static Switcher New(IRadio r)
     {
@@ -24,7 +26,7 @@ static class SwitcherTests
 
     public static void Run(string folder, int port)
     {
-        dir = folder; Link.Port = port; Link.ConnectMs = 600; byte[] key = Link.Pair("127.0.0.1", "PC", delegate { });
+        dir = folder; LogFile = Environment.GetCommandLineArgs()[3]; Link.Port = port; Link.ConnectMs = 600; byte[] key = Link.Pair("127.0.0.1", "PC", delegate { });
         FakeRadio r = new FakeRadio(); Switcher w = New(r);
         w.ToMac(); Check.Is("not set up", Said("Set up the Mac connection")); w.SetMac("127.0.0.1", new byte[0]); Check.Same("no key, no Mac", w.Mac, "");
         w.Start(); w.SetMac("127.0.0.1", key); Check.Is("listening", Check.Soon(delegate { return w.Listening; }));
@@ -43,12 +45,22 @@ static class SwitcherTests
         Flag("go"); Check.Is("one device", Said("Connected to the PC.")); Idle(w); Flag("stuck1"); w.ToMac(); Check.Is("the Mac gets nothing", Said("The Mac couldn't connect") && Check.Soon(delegate { return r.Connected(K) && r.Connected(M); })); Idle(w); Flag("stuck1", false); Flag("stuck2", false);
         Flag("off"); w.ToMac(); Check.Is("Mac without Bluetooth", Said("isn't reachable. Nothing was changed") && r.Connected(M)); Idle(w); w.Test(); Check.Is("test says why", Said("Bluetooth is off")); Idle(w); Flag("off", false);
 
+        int from = File.ReadAllText(LogFile).Length; List<ulong> remembered = null; w.Remembered = l => remembered = l; w.Known = new List<ulong>();
+        w.ToMac(); Check.Is("to the Mac again", Said("are on the Mac")); Idle(w);
+        Flag("go"); Check.Is("back on the PC", Said("are on the PC"));  Idle(w);
+        Check.Is("the PC remembers the devices", remembered != null && remembered.Count == 2 && w.Known.Count == 2);
+        from = File.ReadAllText(LogFile).Length; Flag("give"); Check.Is("the Mac fetches them", Said("going to the Mac") && Check.Soon(delegate { return !r.Paired(M) && !r.Paired(K) && MacLog().Contains("the PC let go of them"); }));
+        Check.Soon(delegate { return File.ReadAllText(LogFile).IndexOf("on this Mac", from) > 0; }); Idle(w);
+        Flag("give"); Check.Is("already on the Mac", Check.Soon(delegate { return File.ReadAllText(LogFile).IndexOf("already on this Mac", from) > 0; })); Idle(w);
+
         Flag("report"); string rep = Path.Combine(dir, "report.txt"); Check.Is("report of both", Check.Soon(delegate { return File.Exists(rep); }) && File.ReadAllText(rep).Contains("REPORT OF THE PC"));
         w.Stop(); Check.Is("stopped", Check.Soon(delegate { return !w.Listening; }));
 
         string moved = ""; w = New(r); w.Scan = delegate { return new string[] { "127.0.0.9", "127.0.0.1" }; }; w.MacMoved = delegate(string a) { moved = a; }; w.SetMac("127.0.0.9", key);
         w.Test(); Check.Is("the Mac is found at its new address", Said("Found the Mac at its new address") && moved == "127.0.0.1" && w.Mac == "127.0.0.1"); Idle(w);
-        w = New(r); w.SetMac("127.0.0.9", key); w.ToPc(); Check.Is("the Mac is gone", Said("isn't reachable or has no devices")); Idle(w); w.Test(); Check.Is("test: gone", Said("no connection")); Idle(w);
+        w = New(r); w.SetMac("127.0.0.9", key); w.ToPc(); Check.Is("the Mac is gone and unknown", Said("hasn't told this PC its devices")); Idle(w); w.Test(); Check.Is("test: gone", Said("no connection")); Idle(w);
+        r.Release(M); r.Release(K); w.Known = new List<ulong> { M, K }; w.ToPc(); Check.Is("fetched while the Mac is off", Said("are on the PC") && r.Connected(M) && r.Connected(K)); Idle(w);
+        r.Release(K); r.gone.Add(K); w.ToPc(); Check.Is("a device that won't come", Said("Switch the device off and on")); Idle(w); r.gone.Clear();
         byte[] wrong = (byte[])key.Clone(); wrong[0] ^= 1; w = New(r); int scans = 0; w.Scan = delegate { scans++; return new string[0]; }; w.SetMac("127.0.0.1", wrong); w.Start(); Check.Is("a Mac that refuses the key is looked for", Check.Soon(delegate { return scans == 1; })); w.Stop();
         w = New(new Broken()); w.SetMac("127.0.0.1", key); w.ToMac(); Check.Is("errors are shown", Said("Switching failed: radio broke")); Idle(w);
         Check.Is("the log", File.ReadAllText(Path.Combine(Config.Dir, "switch.log")).Contains("grab -> GRABBED")); string d = Config.Dir; Config.Dir = Path.Combine(d, "missing"); Switcher.Log("no folder"); Config.Dir = d;

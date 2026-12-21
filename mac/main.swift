@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         item.button?.image = Glyph.menuBar; item.button?.imagePosition = .imageLeading
         let m = NSMenu(); m.delegate = self; m.autoenablesItems = false; state.isEnabled = false
         m.addItem(state); m.addItem(.separator())
-        for (t, a) in [("Move Keyboard and Mouse to the PC  (\(model.keyName))", #selector(move)), ("", nil), ("Settings…", #selector(openSettings)), ("Copy Diagnosis Report", #selector(report)),
+        for (t, a) in [("Move Keyboard and Mouse to the PC  (\(model.keyName))", #selector(move)), ("Bring Keyboard and Mouse Here", #selector(bringHere)), ("", nil), ("Settings…", #selector(openSettings)), ("Copy Diagnosis Report", #selector(report)),
                        ("Show Log", #selector(showLog)), ("", nil), ("Check for Updates…", #selector(update)), ("Quit MagicBridge", #selector(quit))] as [(String, Selector?)] {
             if let a { let i = NSMenuItem(title: t, action: a, keyEquivalent: ""); i.target = self; m.addItem(i) } else { m.addItem(.separator()) }
         }
@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc func move() { DispatchQueue.global().async { self.bridge.toPC() } }
+    @objc func bringHere() { DispatchQueue.global().async { self.bridge.bringHere() } }
     @objc func showLog() { bridge.log("log opened"); NSWorkspace.shared.open(bridge.logFile) }
     @objc func quit() { NSApp.terminate(nil) }
     @objc func report() {

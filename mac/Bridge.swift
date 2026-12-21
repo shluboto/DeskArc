@@ -1,7 +1,7 @@
 // MagicBridge for Mac - moves the chosen devices and answers the PC's commands.
 import Foundation
 
-let appVersion = "2.7.0"
+let appVersion = "2.8.0"
 
 final class Bridge {
     let dir: URL, radio: Radio, cabled: () -> [String], tell: (String) -> Void
@@ -9,6 +9,8 @@ final class Bridge {
     private let lock = NSLock()
     private var owner = 0, switching = false
     private var take: (id: String, held: [String])?, ack: String?, lastSeen = Date.distantPast
+    private var give: String?, given = false
+    var giveWait = 20.0
     private var reportRequest: String?, pcReport: (id: String, text: String)?
 
     init(dir: URL, radio: Radio, cabled: @escaping () -> [String], tell: @escaping (String) -> Void) {
@@ -96,6 +98,27 @@ final class Bridge {
         log("taking back: \(r)")
     }
 
+    // Fetches the chosen devices to this Mac, also when the PC is off. A PC that is on lets go of them first.
+    func bringHere() {
+        if locked({ () -> Bool in if switching { return true }; switching = true; return false }) { return }
+        defer { locked { switching = false } }
+        log("to this Mac")
+        guard radio.ready else { return say("Not ready: \(status).") }
+        let missing = devices.map(address).filter { !radio.connected($0) }
+        guard !missing.isEmpty else { return say(devices.isEmpty ? "Choose your keyboard and mouse in Settings first." : "Keyboard and mouse are already on this Mac.") }
+        if pcOnline {
+            locked { given = false; give = UUID().uuidString }
+            let end = Date().addingTimeInterval(giveWait)
+            while Date() < end && !locked({ given }) { Thread.sleep(forTimeInterval: 0.2) }
+            locked { give = nil }
+            log(locked { given } ? "the PC let go of them" : "no answer from the PC")
+        }
+        say("Bringing keyboard and mouse to this Mac. Click the mouse once to wake it.")
+        let r = grab(missing)
+        log("bring here: \(r)")
+        say(r == "GRABBED" ? "Keyboard and mouse are on this Mac." : "Not everything arrived. Switch the device off and on, or plug it into this Mac with its cable.")
+    }
+
     // ---- commands from the PC ----
     // send returns false once the connection is gone.
     func answer(_ request: String, send: (String) -> Bool) {
@@ -108,6 +131,7 @@ final class Bridge {
         case "grab": _ = send(grab(list))
         case "release": release(list)
         case "ok", "fail": locked { ack = words.joined(separator: " ") }
+        case "released": locked { given = true }
         case "maclog": _ = send(logTail())
         case "pcreport": if words.count == 2, cut < request.endIndex { locked { pcReport = (words[1], String(request[request.index(after: cut)...])) } }
         case "listen": listen(send)
@@ -117,10 +141,11 @@ final class Bridge {
 
     // The PC keeps this open. Every listening connection passes on each request once.
     private func listen(_ send: (String) -> Bool) {
-        var seen = "", reported = "", n = 0
+        var seen = "", reported = "", gave = "", n = 0
         while true {
-            let (t, r) = locked { (take?.id, reportRequest) }
+            let (t, r, g) = locked { (take?.id, reportRequest, give) }
             if let t, t != seen { seen = t; if !send("TAKE") { return } }
+            if let g, g != gave { gave = g; if !send("GIVE") { return } }
             if let r, r != reported { reported = r; if !send("REPORT \(r)") { return } }
             if n % 10 == 0 { if !send(".") { return }; locked { lastSeen = Date() } }
             n += 1

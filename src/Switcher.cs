@@ -32,6 +32,9 @@ namespace MagicBridge
         }
 
         public Action<string> MacMoved; // called with the new address when the Mac was found at another address
+        // The Mac's devices as last heard, so they can be fetched while the Mac is off; Remembered saves them.
+        public List<ulong> Known = new List<ulong>();
+        public Action<List<ulong>> Remembered = delegate { };
 
         // mac = its address, key = the secret both computers got when they were connected.
         public void SetMac(string address, byte[] secret)
@@ -51,7 +54,7 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        public const string Version = "2.7.0";
+        public const string Version = "2.8.0";
 
         // ---- finding the Mac again when its address changes ----
         // Another computer only counts as "the Mac" if it proves that it knows the key.
@@ -110,7 +113,9 @@ namespace MagicBridge
 
         public List<ulong> Devices(string address)
         {
-            return Address.Find(Run(address, "devices", 12), true);
+            List<ulong> l = Address.Find(Run(address, "devices", 12), true);
+            if (l.Count > 0 && Address.Join(l) != Address.Join(Known)) { Known = l; Remembered(l); }
+            return l;
         }
 
         void Start(Action<string> job)
@@ -169,10 +174,11 @@ namespace MagicBridge
             {
                 m = Reach(m);
                 List<ulong> d = Devices(m);
-                if (d.Count == 0) { notify("The Mac isn't reachable or has no devices set up.", true); return; }
+                if (d.Count == 0) d = Known; // the Mac is off: fetch the devices it had
+                if (d.Count == 0) { notify("The Mac isn't reachable and hasn't told this PC its devices yet.", true); return; }
                 Run(m, "release", 20);
                 List<ulong> failed = GrabAll(d);
-                if (failed.Count > 0) { foreach (ulong a in failed) Radio.Release(a); Run(m, "grab " + Address.Join(failed), 240); }
+                if (failed.Count > 0) { foreach (ulong a in failed) Radio.Release(a); if (Run(m, "grab " + Address.Join(failed), 240) == "") notify("Switch the device off and on, then try again.", true); }
             });
         }
 
@@ -215,6 +221,7 @@ namespace MagicBridge
                                     ThreadPool.QueueUserWorkItem(delegate { Run(a2, "pcreport " + id + "\n" + Report(), 15); });
                                 }
                                 else if (req == "TAKE") Start(Take);
+                                else if (req == "GIVE") Start(Give);
                             }
                         }
                     }
@@ -223,6 +230,16 @@ namespace MagicBridge
                 if (address != "") fails = (DateTime.Now - began).TotalSeconds < 15 ? fails + 1 : 0;
                 Wait(address == "" ? 1000 : 5000);
             }
+        }
+
+        // The Mac fetches the devices: this PC lets go of them first.
+        void Give(string m)
+        {
+            List<ulong> d = Devices(m); if (d.Count == 0) d = Known;
+            foreach (ulong a in d) Log("release " + a.ToString("X12") + ": " + Radio.Release(a));
+            released();
+            Run(m, "released", 12);
+            notify("Keyboard and mouse are going to the Mac.", false);
         }
 
         // The Mac has released its devices.

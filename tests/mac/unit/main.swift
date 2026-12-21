@@ -48,6 +48,15 @@ do {
     r.onPair = { r.onPair = {}; b.release([]) }; check("a release ends a running grab", answer(b, "grab") == ["FAILED"])
     var n = 0; b.answer("listen") { _ in n += 1; return n < 3 }; check("listening ends with the connection", n == 3 && b.pcOnline)
 }
+// Fetching the devices to this Mac
+do {
+    let (b, r, said) = make("bring")
+    b.bringHere(); check("nothing chosen", said().last?.contains("Settings") == true)
+    b.devices = ["4C-57-00-00-00-01 Magic Mouse"]; b.bringHere(); check("already here", said().last == "Keyboard and mouse are already on this Mac.")
+    r.here = []; b.bringHere(); check("fetched", said().last == "Keyboard and mouse are on this Mac." && r.connected("4C-57-00-00-00-01"))
+    r.here = []; r.stuck = true; b.bringHere(); check("won't come", said().last?.contains("cable") == true); r.stuck = false
+    r.ready = false; b.bringHere(); check("no Bluetooth", said().last?.hasPrefix("Not ready") == true); r.ready = true
+}
 // Model
 do {
     let (b, r, _) = make("model"); var login = false, denied = false
