@@ -63,7 +63,7 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    Stuck? Plug the device into the Mac with its cable: the Mac pairs it at once.
 
 4. DIAGNOSIS
-   Settings > "Copy diagnosis report", on either computer: it holds the report of both.
+   In Settings on either computer, copy the diagnosis report: it holds the report of both.
    "Test connection" in Settings checks that the two computers reach each other.
 
 KNOWN LIMITS

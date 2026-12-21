@@ -1,103 +1,149 @@
-// MagicBridge - the Settings window; the tray menu keeps only the everyday actions.
+// MagicBridge - the Settings window, laid out like Windows 11 Settings: one page of cards. The tray menu keeps the everyday actions.
 using System;
+using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace MagicBridge
 {
     class SettingsWindow : Form
     {
-        readonly Settings s; readonly Action changed;
-        FlowLayoutPanel page; // the column the next controls go into: two columns keep the window low enough for small screens
-        public readonly Label MacState = new Label(), DeviceList = new Label();
+        static readonly Color Page = Color.FromArgb(243, 243, 243), Line = Color.FromArgb(229, 229, 229), Grey = Color.FromArgb(96, 96, 96);
+        const int CardWidth = 560;
 
-        // changed: called after every change. mac: Connect, Test, Bring here, Report, Help; startWithWindows: read and write.
+        readonly Settings s; readonly Action changed;
+        readonly FlowLayoutPanel page = new FlowLayoutPanel();
+        readonly Label status = new Label();
+        readonly FlowLayoutPanel devices = new FlowLayoutPanel();
+        string shownDevices;
         readonly Func<Hotkey, string> setKey; readonly Action<bool> keyActive;
 
+        // changed: called after every change. mac: Connect, Test, Bring here, Report, Help. startsWithWindows / startWithWindows: read and write.
         // setKey: returns why a key can't be used, or null; keyActive(false) pauses the switch key while a new one is pressed.
         public SettingsWindow(Settings settings, Action changed, Action[] mac, Func<bool> startsWithWindows, Action<bool> startWithWindows,
             string key, Func<Hotkey, string> setKey, Action<bool> keyActive)
         {
             s = settings; this.changed = changed; this.setKey = setKey; this.keyActive = keyActive;
-            Text = "MagicBridge Settings"; StartPosition = FormStartPosition.CenterScreen; FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false; Font = new Font("Segoe UI", 9.75f); BackColor = Color.White; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            Text = "MagicBridge Settings"; StartPosition = FormStartPosition.CenterScreen; FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false; Font = new Font("Segoe UI", 9.75f); BackColor = Page; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
-            FlowLayoutPanel both = new FlowLayoutPanel(); both.AutoSize = true; both.WrapContents = false; both.Padding = new Padding(8, 4, 8, 12); Controls.Add(both);
-            FlowLayoutPanel left = Column(both), right = Column(both);
-            page = left;
+            page.FlowDirection = FlowDirection.TopDown; page.WrapContents = false; page.AutoSize = true; page.Padding = new Padding(24, 8, 24, 24);
+            Controls.Add(page);
 
-            Heading("Keyboard");
-            Choice("Cmd key works as", new string[] { "Ctrl, like on a Mac", "Windows key" }, (int)s.Cmd, delegate(int i) { s.Cmd = (CmdMode)i; });
-            Choice("Stands in for the Fn key", new string[] { "Nothing", "Right Cmd", "Caps Lock" }, (int)s.Fn, delegate(int i) { s.Fn = (FnKey)i; });
-            Check("control key works as the Windows key", s.ControlIsWin, delegate(bool v) { s.ControlIsWin = v; });
-            Check("Top row: brightness, media and volume first", s.MediaFirst, delegate(bool v) { s.MediaFirst = v; });
-            Check("In full-screen games, F1-F12 are normal F-keys", s.GameFKeys, delegate(bool v) { s.GameFKeys = v; });
-            Check("Mac shortcuts with arrows (Cmd/Option + arrows)", s.TextNavigation, delegate(bool v) { s.TextNavigation = v; });
-            Check("More Mac shortcuts (redo, find next, hide, Finder keys in Explorer...)", s.MacShortcuts, delegate(bool v) { s.MacShortcuts = v; });
-            Check("German Mac characters (Option+L = @)", s.GermanMacChars, delegate(bool v) { s.GermanMacChars = v; });
-            Check("Number pad always types numbers, clear = Esc", s.MacNumpad, delegate(bool v) { s.MacNumpad = v; });
-            Check("Swap the ^ and < keys", s.SwapCaretAngle, delegate(bool v) { s.SwapCaretAngle = v; });
-            page = right;
-            Heading("Mouse");
-            Check("Scroll by holding the right button and moving", s.RightDragScroll, delegate(bool v) { s.RightDragScroll = v; });
-            Check("Reverse scroll direction", s.ReverseScroll, delegate(bool v) { s.ReverseScroll = v; });
-            Heading("Screen");
-            Check("F1/F2 darken the picture (if the monitor ignores brightness)", s.DimPicture, delegate(bool v) { s.DimPicture = v; });
             Heading("Mac");
-            MacState.AutoSize = true; MacState.Margin = new Padding(3, 2, 3, 2); page.Controls.Add(MacState);
-            SwitchKey(key);
-            DeviceList.AutoSize = true; DeviceList.ForeColor = Color.DimGray; DeviceList.Margin = new Padding(3, 0, 3, 6); page.Controls.Add(DeviceList);
-            Buttons(new string[] { "Connect to Mac...", "Test connection", "Bring here" }, mac[0], mac[1], mac[2]);
+            status.AutoSize = true; status.ForeColor = Grey;
+            page.Controls.Add(Card("Connection", null, status));
+            devices.FlowDirection = FlowDirection.TopDown; devices.WrapContents = false; devices.AutoSize = true; devices.Margin = new Padding(0);
+            page.Controls.Add(devices);
+            page.Controls.Add(Card("Switch key", "Moves keyboard and mouse to the other computer", SwitchKey(key)));
+            page.Controls.Add(Card("Connect, test or fetch", null, Buttons(new string[] { "Connect to Mac...", "Test connection", "Bring here" }, mac[0], mac[1], mac[2])));
+
+            Heading("Mouse");
+            page.Controls.Add(Card("Reverse scroll direction", "Scroll the other way round", Switch(s.ReverseScroll, delegate(bool v) { s.ReverseScroll = v; changed(); })));
+
             Heading("General");
-            Check("Start with Windows", startsWithWindows(), startWithWindows);
-            Check("Only work while an Apple keyboard or mouse is connected", s.OnlyWithAppleKeyboard, delegate(bool v) { s.OnlyWithAppleKeyboard = v; });
-            Buttons(new string[] { "Copy diagnosis report", "Help" }, mac[3], mac[4]);
+            page.Controls.Add(Card("Start with Windows", null, Switch(startsWithWindows(), startWithWindows)));
+            page.Controls.Add(Card("Diagnosis report", "Copies what both computers logged, to send with a question", Buttons(new string[] { "Copy" }, mac[3])));
+            page.Controls.Add(Card("Help", "Keys, shortcuts and what to do when something doesn't work", Buttons(new string[] { "Open" }, mac[4])));
         }
 
-        static FlowLayoutPanel Column(Control parent)
+        // Called every second while the window is open.
+        public void ShowState(string connection, string[] deviceLines)
         {
-            FlowLayoutPanel c = new FlowLayoutPanel(); c.FlowDirection = FlowDirection.TopDown; c.WrapContents = false; c.AutoSize = true; c.Margin = new Padding(8, 0, 8, 0);
-            parent.Controls.Add(c); return c;
+            status.Text = connection;
+            string all = string.Join("\n", deviceLines);
+            if (all == shownDevices) return;
+            shownDevices = all; devices.SuspendLayout(); devices.Controls.Clear();
+            if (deviceLines.Length == 0) devices.Controls.Add(Card("Devices", "None known yet: move them here once while the Mac is on", null));
+            foreach (string d in deviceLines)
+            {
+                int cut = d.LastIndexOf(": ");
+                Label where = new Label(); where.AutoSize = true; where.ForeColor = Grey; where.Text = cut < 0 ? "" : d.Substring(cut + 2);
+                devices.Controls.Add(Card(cut < 0 ? d : d.Substring(0, cut), null, where));
+            }
+            devices.ResumeLayout();
         }
 
         void Heading(string t)
         {
-            Label l = new Label(); l.Text = t; l.AutoSize = true; l.Font = new Font("Segoe UI Semibold", 11f); l.Margin = new Padding(0, 14, 0, 4); page.Controls.Add(l);
+            Label l = new Label(); l.Text = t; l.AutoSize = true; l.Font = new Font("Segoe UI Semibold", 10.5f); l.Margin = new Padding(0, 16, 0, 6);
+            page.Controls.Add(l);
         }
 
-        void Check(string t, bool on, Action<bool> set)
+        // A white card with a title, an optional explanation and a control on the right.
+        static Panel Card(string title, string explanation, Control right)
         {
-            CheckBox c = new CheckBox(); c.Text = t; c.Checked = on; c.AutoSize = true; c.Margin = new Padding(3, 1, 3, 1);
-            c.CheckedChanged += delegate { set(c.Checked); changed(); };
-            page.Controls.Add(c);
+            Panel c = new Panel(); c.BackColor = Color.White; c.Margin = new Padding(0, 0, 0, 4);
+            c.Size = new Size(CardWidth, explanation == null ? 52 : 64);
+            Label t = new Label(); t.Text = title; t.AutoSize = true; t.Location = new Point(16, explanation == null ? 16 : 12); c.Controls.Add(t);
+            if (explanation != null)
+            {
+                Label e = new Label(); e.Text = explanation; e.AutoSize = true; e.ForeColor = Grey; e.Font = new Font("Segoe UI", 8.75f); e.Location = new Point(16, 34);
+                c.Controls.Add(e);
+            }
+            if (right != null)
+            {
+                c.Controls.Add(right);
+                Action place = delegate { right.Location = new Point(CardWidth - 16 - right.Width, (c.Height - right.Height) / 2); };
+                right.SizeChanged += delegate { place(); }; place();
+            }
+            c.Paint += delegate(object o, PaintEventArgs e)
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath p = Rounded(new Rectangle(0, 0, c.Width - 1, c.Height - 1), 6)) using (Pen pen = new Pen(Line)) e.Graphics.DrawPath(pen, p);
+            };
+            c.Resize += delegate { using (GraphicsPath p = Rounded(new Rectangle(0, 0, c.Width, c.Height), 6)) c.Region = new Region(p); };
+            using (GraphicsPath p = Rounded(new Rectangle(0, 0, c.Width, c.Height), 6)) c.Region = new Region(p);
+            return c;
         }
 
-        void Choice(string t, string[] options, int now, Action<int> set)
+        static GraphicsPath Rounded(Rectangle r, int radius)
         {
-            FlowLayoutPanel row = new FlowLayoutPanel(); row.AutoSize = true; row.Margin = new Padding(0);
-            Label l = new Label(); l.Text = t; l.AutoSize = true; l.Margin = new Padding(3, 7, 8, 3);
-            ComboBox b = new ComboBox(); b.DropDownStyle = ComboBoxStyle.DropDownList; b.Items.AddRange(options); b.SelectedIndex = now; b.Width = 170;
-            b.SelectedIndexChanged += delegate { set(b.SelectedIndex); changed(); };
-            row.Controls.Add(l); row.Controls.Add(b); page.Controls.Add(row);
+            GraphicsPath p = new GraphicsPath(); int d = radius * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure(); return p;
         }
 
-        void Buttons(string[] names, params Action[] actions)
+        static Control Buttons(string[] names, params Action[] actions)
         {
-            FlowLayoutPanel row = new FlowLayoutPanel(); row.AutoSize = true; row.Margin = new Padding(0, 2, 0, 2);
+            FlowLayoutPanel row = new FlowLayoutPanel(); row.AutoSize = true; row.WrapContents = false; row.Margin = new Padding(0);
             for (int i = 0; i < names.Length; i++)
             {
-                Button b = new Button(); b.Text = names[i]; b.AutoSize = true; b.Padding = new Padding(6, 2, 6, 2); Action a = actions[i]; b.Click += delegate { a(); };
+                Button b = new Button(); b.Text = names[i]; b.AutoSize = true; b.FlatStyle = FlatStyle.System; b.Margin = new Padding(6, 0, 0, 0);
+                Action a = actions[i]; b.Click += delegate { a(); };
                 row.Controls.Add(b);
             }
-            page.Controls.Add(row);
+            return row;
+        }
+
+        // A Windows 11 style on/off switch with its state written beside it.
+        static Control Switch(bool on, Action<bool> set)
+        {
+            Control c = new Control(); c.Size = new Size(84, 22); c.Cursor = Cursors.Hand; c.BackColor = Color.White;
+            typeof(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(c, true, null);
+            c.Paint += delegate(object o, PaintEventArgs e)
+            {
+                Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+                TextRenderer.DrawText(g, on ? "On" : "Off", c.Font, new Rectangle(0, 0, 36, c.Height), Color.Black, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+                Rectangle track = new Rectangle(42, 1, 40, 20);
+                using (GraphicsPath p = Rounded(track, 10))
+                {
+                    if (on) using (Brush b = new SolidBrush(Color.FromArgb(0, 95, 184))) g.FillPath(b, p);
+                    else using (Pen pen = new Pen(Color.FromArgb(138, 138, 138))) g.DrawPath(pen, p);
+                }
+                int x = on ? track.Right - 16 : track.X + 4;
+                using (Brush knob = new SolidBrush(on ? Color.White : Color.FromArgb(96, 96, 96))) g.FillEllipse(knob, x, track.Y + 4, 12, 12);
+            };
+            c.Click += delegate { on = !on; c.Invalidate(); set(on); };
+            return c;
         }
 
         // The dropdown of switch keys; its last entry records any combination.
-        void SwitchKey(string now)
+        Control SwitchKey(string now)
         {
-            FlowLayoutPanel row = new FlowLayoutPanel(); row.AutoSize = true; row.Margin = new Padding(0, 0, 0, 4);
-            Label l = new Label(); l.Text = "Switch key"; l.AutoSize = true; l.Margin = new Padding(3, 7, 8, 3);
-            ComboBox b = new ComboBox(); b.DropDownStyle = ComboBoxStyle.DropDownList; b.Width = 170;
+            ComboBox b = new ComboBox(); b.DropDownStyle = ComboBoxStyle.DropDownList; b.Width = 190;
             Action<string> fill = null; bool filling = false;
             fill = delegate(string current)
             {
@@ -120,7 +166,7 @@ namespace MagicBridge
                 if (!string.IsNullOrEmpty(why)) MessageBox.Show(this, why, "MagicBridge");
                 fill(s.SwitchKey); if (s.SwitchKey != before) changed();
             };
-            row.Controls.Add(l); row.Controls.Add(b); page.Controls.Add(row);
+            return b;
         }
 
         // Waits for one key or combination; null when cancelled with Esc.

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.9.1.0")]
+[assembly: AssemblyVersion("2.9.2.0")]
 
 namespace MagicBridge
 {
@@ -327,8 +327,7 @@ namespace MagicBridge
                 AutoStart, SetAutoStart, s.SwitchKey, SetSwitchKey, delegate(bool on) { if (on) SetSwitchKey(Hotkey.Parse(s.SwitchKey)); else Native.UnregisterHotKey(hot.Handle, 2); });
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 1000;
             EventHandler show = delegate {
-                settings.MacState.Text = "Status: " + State().Substring(13);
-                string[] d = switcher.DeviceList(); settings.DeviceList.Text = d.Length == 0 ? "No devices known yet: move them here once with the Mac on." : string.Join("\n", d);
+                settings.ShowState(Config.MacKey.Length == 0 ? "Not set up yet" : switcher.Listening ? "Connected" : "Not reachable: is the Mac on and awake?", switcher.DeviceList());
             };
             t.Tick += show; t.Start(); show(null, null);
             settings.FormClosed += delegate { t.Dispose(); settings = null; };
