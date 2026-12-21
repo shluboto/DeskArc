@@ -134,6 +134,7 @@ namespace MagicBridge
                     List<Out> o = new List<Out>();
                     engine.Layout = Native.KeyboardLayout();
                     engine.Extended = (k.flags & 1) != 0;
+                    engine.CapsLock = (Native.GetKeyState(0x14) & 1) != 0;
                     if (k.vkCode >= VK.F1 && k.vkCode <= VK.F12) engine.FullScreen = s.GameFKeys && Native.ForegroundFullScreen();
                     bool block = engine.Process(k.vkCode, k.scanCode, (k.flags & 0x80) == 0, o);
                     if (o.Count > 0) Native.Send(o);

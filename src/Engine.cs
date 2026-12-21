@@ -55,6 +55,7 @@ namespace MagicBridge
         public Layout Layout;
         public bool Extended;
         public bool FullScreen; // set by the caller: a full-screen app (usually a game) is in front
+        public bool CapsLock;   // set by the caller: Caps Lock is on
         public Func<Place> Where = delegate { return Place.Other; }; // asked only when a shortcut depends on the window in front
 
         readonly HashSet<int> os = new HashSet<int>();        // modifiers Windows believes are down
@@ -170,13 +171,14 @@ namespace MagicBridge
             {
                 if (down) { if (!ctrlWin) { ctrlWin = true; if (!os.Contains(VK.LWin)) Mod(VK.LWin, true); } }
                 else if (ctrlWin) { ctrlWin = false; if (os.Contains(VK.LWin)) Mod(VK.LWin, false); }
+                else return false; // its key-down went past us (while switched off): let Windows release it
                 return true;
             }
             physLCtrl = down;
             if (altTab) return true;
             if (down) { os.Add(VK.LCtrl); return false; }
             if (cmdHeld.Count > 0) return true;
-            return !os.Remove(VK.LCtrl);
+            os.Remove(VK.LCtrl); return false;
         }
 
         bool MacOption() { return S.MacOptionChars && Layout != Layout.Other; }
@@ -201,7 +203,7 @@ namespace MagicBridge
             if (altTab) return true;
             if (down) { os.Add(vk); return false; }
             if (optHeld.Count > 0) return true;
-            return !os.Remove(vk);
+            os.Remove(vk); return false;
         }
 
         // ---- ordinary keys ----
@@ -218,11 +220,11 @@ namespace MagicBridge
         {
             int k = vk;
             if (S.SwapCaretAngle) k = vk == VK.Oem5 ? VK.Oem102 : vk == VK.Oem102 ? VK.Oem5 : vk;
-            if (dead != '\0' && optHeld.Count == 0 && cmdHeld.Count == 0)
+            if (dead != '\0' && optHeld.Count == 0 && cmdHeld.Count == 0 && k != VK.Caps)
             {
                 // The accent joins the next letter; on its own (space) or before anything else it is typed as it is.
                 char a = dead; dead = '\0';
-                char joined = k == VK.Space ? a : Accented(a, k, Shift());
+                char joined = k == VK.Space ? a : Accented(a, k, Shift() || CapsLock);
                 if (joined != '\0') { Chord(joined); swallowed.Add(vk); return true; }
                 Chord(a);
             }
@@ -256,10 +258,10 @@ namespace MagicBridge
                 {
                     bool shift = Shift();
                     char accent = Layout == Layout.US || Layout == Layout.UK ? DeadKey(k, shift) : '\0';
-                    if (accent != '\0') { dead = accent; return true; }
+                    if (accent != '\0') { dead = accent; Tap(VK.Mask); return true; } // Mask: releasing Option then opens no menu
                     char c = Layout == Layout.German ? GermanChar(k, shift) : Layout == Layout.UK ? UkChar(k, shift) : Layout == Layout.US ? UsChar(k, shift)
                            : Layout == Layout.SwissGerman ? SwissChar(k, shift) : FrenchChar(k, shift);
-                    if (c != '\0') { Chord(c); return true; }
+                    if (c != '\0') { Chord(CapsLock && (c >= '\u00E0' && c <= '\u00FE' && c != '\u00F7' || c == '\u0153') ? char.ToUpperInvariant(c) : c); return true; }
                 }
             }
             return false;
@@ -290,7 +292,7 @@ namespace MagicBridge
         {
             if (ctrlWin || physLCtrl) // control+Cmd
             {
-                if (k == 'Q') { if (!repeat) Do(AppAction.Lock); return true; }
+                if (k == 'Q') { if (!repeat) { Tap(VK.Mask); Do(AppAction.Lock); } return true; } // Mask: releasing the keys then opens no Start
                 if (S.MacShortcuts && k == 'F') { if (!repeat) Chord(VK.F11, false); return true; }                 // full screen
                 if (S.MacShortcuts && k == VK.Space) { if (!repeat) Chord(VK.Period, false, VK.LWin); return true; } // emoji
                 if (ctrlWin) return false; // otherwise, with the Windows key held, Cmd is plain Ctrl (e.g. Ctrl+Win+arrows)
@@ -343,7 +345,11 @@ namespace MagicBridge
                 if (k == VK.Down) { if (!repeat) Chord(VK.Enter, false); return true; }                  // open
                 if (shift && k == 'G') { if (!repeat) Chord('L', false, VK.LCtrl); return true; }        // Go to Folder: address bar
             }
-            if (where != Place.Other && (back || forward)) { Chord(back ? VK.Left : VK.Right, false, VK.LAlt); return true; } // back, forward
+            if (where != Place.Other && (back || forward))
+            {
+                if (shift) Chord(VK.Tab, true, VK.LCtrl); else Chord(back ? VK.Left : VK.Right, false, VK.LAlt); // previous / next tab; back / forward
+                return true;
+            }
             if (shift && k == 'Z') { Chord('Y', false, VK.LCtrl); return true; }                         // redo
             if (k == 'G') { Chord(VK.F3, true); return true; }                                           // find next / previous
             if (k == 'H' && !shift) { if (!repeat) Do(option ? AppAction.HideOthers : AppAction.Minimize); return true; }

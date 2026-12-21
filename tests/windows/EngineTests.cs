@@ -28,10 +28,10 @@ static class EngineTests
         }
         return last;
     }
-    static void T(string keys, string want, Action<Settings> set = null, Layout layout = Layout.German, bool full = false, Place where = Place.Other)
+    static void T(string keys, string want, Action<Settings> set = null, Layout layout = Layout.German, bool full = false, Place where = Place.Other, bool caps = false)
     {
         Settings s = new Settings(); if (set != null) set(s);
-        Check.Same(keys + " in " + where, Play(new Engine(s) { Layout = layout, FullScreen = full, Where = () => where }, keys), want);
+        Check.Same(keys + " in " + where, Play(new Engine(s) { Layout = layout, FullScreen = full, CapsLock = caps, Where = () => where }, keys), want);
     }
 
     public static void Run()
@@ -48,19 +48,19 @@ static class EngineTests
         // Cmd shortcuts
         T("+LWin +Space", "-LCtrl +LWin +S -S -LWin +LCtrl"); T("+LWin +Space +Space", "block");
         T("+LWin +Q", "-LCtrl +LAlt +F4 -F4 -LAlt +LCtrl"); T("+LWin +Q +Q", "block"); T("+LWin +M", "Minimize"); T("+LWin +M +M", "block");
-        T("+LCtrl +LWin +Q", "Lock", s => s.ControlIsWin = false); T("+LCtrl +LWin +Q +Q", "block", s => s.ControlIsWin = false);
+        T("+LCtrl +LWin +Q", "+Mask -Mask Lock", s => s.ControlIsWin = false); T("+LCtrl +LWin +Q +Q", "block", s => s.ControlIsWin = false);
         T("+LWin +LShift +3", "-LCtrl -LShift +LWin +PrtSc -PrtSc -LWin +LCtrl +LShift"); T("+LWin +LShift +3 +3", "block");
         T("+LWin +RShift +4", "-LCtrl -RShift +LWin +LShift +S -S -LWin -LShift +LCtrl +RShift"); T("+LWin +LShift +4 +4", "block");
         T("+LWin +LShift +5", "-LCtrl +LWin +R -R -LWin +LCtrl"); T("+LWin +LShift +5 +5", "block"); T("+LWin +LShift +6", "pass");
         T("+LWin +Left", "-LCtrl +Home -Home +LCtrl"); T("+LWin +Right", "-LCtrl +End -End +LCtrl"); T("+LWin +Up", "+Home -Home"); T("+LWin +Down", "+End -End");
         T("+LWin +LShift +Left", "-LCtrl +Home -Home +LCtrl"); T("+LWin +Left", "pass", s => s.TextNavigation = false);
         // control as the Windows key
-        T("+LCtrl", "+LWin"); T("+LCtrl +LCtrl", "block"); T("+LCtrl -LCtrl", "-LWin"); T("-LCtrl", "block"); T("+LCtrl +LWin +Left", "pass");
+        T("+LCtrl", "+LWin"); T("+LCtrl +LCtrl", "block"); T("+LCtrl -LCtrl", "-LWin"); T("-LCtrl", "pass"); T("+LCtrl +LWin +Left", "pass"); // -LCtrl: its down went past us
         T("+LCtrl", "pass", s => s.ControlIsWin = false); T("+LCtrl -LCtrl", "pass", s => s.ControlIsWin = false);
         T("+LCtrl +LWin -LCtrl", "block", s => s.ControlIsWin = false); T("+LCtrl +LWin", "block", s => s.ControlIsWin = false); T("+LCtrl +LWin -LWin", "block", s => s.ControlIsWin = false);
         // Option
         T("+LAlt", "+LAlt"); T("+LAlt +LAlt", "block"); T("+LAlt -LAlt", "-LAlt"); T("+RAlt", "+LAlt"); T("+LAlt +RAlt -RAlt", "block");
-        T("+LAlt", "pass", null, Layout.Other); T("+LAlt -LAlt", "pass", null, Layout.Other); T("+RAlt", "pass", null, Layout.Other); T("+RAlt -RAlt", "pass", null, Layout.Other); T("-LAlt", "block", null, Layout.Other);
+        T("+LAlt", "pass", null, Layout.Other); T("+LAlt -LAlt", "pass", null, Layout.Other); T("+RAlt", "pass", null, Layout.Other); T("+RAlt -RAlt", "pass", null, Layout.Other); T("-LAlt", "pass", null, Layout.Other);
         T("+LCtrl@21D", "block"); T("+LCtrl@21D -LCtrl@21D", "block"); T("+LCtrl@21D", "pass", null, Layout.Other); T("+LCtrl@21D -LCtrl@21D", "pass", null, Layout.Other);
         T("+LAlt +Left", "+Mask -Mask -LAlt +LCtrl +Left -Left -LCtrl +LAlt +Mask -Mask"); T("+LAlt +Right", "+Mask -Mask -LAlt +LCtrl +Right -Right -LCtrl +LAlt +Mask -Mask");
         T("+LAlt +Back", "+Mask -Mask -LAlt +LCtrl +Back -Back -LCtrl +LAlt +Mask -Mask"); T("+LAlt +Left", "pass", s => s.TextNavigation = false); T("+RCtrl +LAlt +Left", "pass");
@@ -76,7 +76,7 @@ static class EngineTests
         T("+LShift +LAlt +E", "+Mask -Mask -LShift -LAlt '\u00B4' +LShift +LAlt +Mask -Mask", null, Layout.US); T("+LShift +LAlt +K", "pass", null, Layout.US);
         T("+LAlt +2", "+Mask -Mask -LAlt '\u20AC' +LAlt +Mask -Mask", null, Layout.UK); T("+LAlt +3", "+Mask -Mask -LAlt '#' +LAlt +Mask -Mask", null, Layout.UK);
         T("+LAlt +G", "+Mask -Mask -LAlt '\u00A9' +LAlt +Mask -Mask", null, Layout.UK);
-        T("+LAlt +E", "block", null, Layout.US); T("+LAlt +E -E -LAlt +E", "'\u00E9'", null, Layout.US); T("+LAlt +U -U -LAlt +LShift +O", "-LShift '\u00D6' +LShift", null, Layout.US);
+        T("+LAlt +E", "+Mask -Mask", null, Layout.US); T("+LAlt +E -E -LAlt +E", "'\u00E9'", null, Layout.US); T("+LAlt +E -E -LAlt +Caps +E", "'\u00C9'", null, Layout.US, false, Place.Other, true); T("+LAlt +A", "+Mask -Mask -LAlt '\u00C5' +LAlt +Mask -Mask", null, Layout.US, false, Place.Other, true); T("+LAlt +P", "+Mask -Mask -LAlt '\u03C0' +LAlt +Mask -Mask", null, Layout.US, false, Place.Other, true); T("+LAlt +U -U -LAlt +LShift +O", "-LShift '\u00D6' +LShift", null, Layout.US); // Caps Lock
         T("+LAlt +N -N -LAlt +N", "'\u00F1'", null, Layout.US); T("+LAlt +E -E -LAlt +Space", "'\u00B4'", null, Layout.US); T("+LAlt +Oem3 -Oem3 -LAlt +A", "'\u00E0'", null, Layout.UK);
         T("+LAlt +E -E -LAlt +X", "pass '\u00B4'", null, Layout.US);
         foreach (string p in new string[] { "I\u00EE", "A\u00E2" }) T("+LAlt +I -I -LAlt +" + p[0], "'" + p[1] + "'", null, Layout.US);
@@ -120,7 +120,7 @@ static class EngineTests
         T("+LWin +LAlt +Esc", "+Mask -Mask -LAlt +LShift +Esc -Esc -LShift +LAlt +Mask -Mask"); T("+LWin +LAlt +Esc +Esc", "block"); T("+LWin +Esc", "pass");
         T("+LCtrl +LWin +F", "+Mask -Mask -LWin -LCtrl +F11 -F11 +LWin +LCtrl +Mask -Mask"); T("+LCtrl +LWin +F +F", "block");
         T("+LCtrl +LWin +Space", "-LCtrl +Period -Period +LCtrl"); T("+LCtrl +LWin +Space +Space", "block"); T("+LCtrl +LWin +X", "pass");
-        T("+LCtrl +LWin +Q", "Lock"); T("+LCtrl +LWin +F", "pass", s => s.MacShortcuts = false);
+        T("+LCtrl +LWin +Q", "+Mask -Mask Lock"); T("+LCtrl +LWin +F", "pass", s => s.MacShortcuts = false);
         T("+LCtrl +LWin +F", "-LCtrl +F11 -F11 +LCtrl", s => s.ControlIsWin = false);
         T("+LWin +Back", "-LCtrl +LShift +Home -Home -LShift +LCtrl -LCtrl +Back -Back +LCtrl"); T("+LWin +Back +Back", "-LCtrl +LShift +Home -Home -LShift +LCtrl -LCtrl +Back -Back +LCtrl"); T("+LWin +LAlt +Back", "pass");
         T("+LWin +Back", "-LCtrl +Del -Del +LCtrl", null, Layout.German, false, Place.Files); T("+LWin +Back +Back", "block", null, Layout.German, false, Place.Files);
@@ -131,7 +131,7 @@ static class EngineTests
         T("+LWin +Down +Down", "block", null, Layout.German, false, Place.Files); T("+LWin +Up", "+Home -Home"); T("+LWin +Down", "+End -End", null, Layout.German, false, Place.Browser);
         T("+LWin +LShift +G", "-LShift +L -L +LShift", null, Layout.German, false, Place.Files); T("+LWin +LShift +G +G", "block", null, Layout.German, false, Place.Files);
         T("+LWin +Oem3@27", "-LCtrl +LAlt +Left -Left -LAlt +LCtrl", null, Layout.German, false, Place.Browser); T("+LWin +Oem7@28", "-LCtrl +LAlt +Right -Right -LAlt +LCtrl", null, Layout.German, false, Place.Files); // Ö, Ä
-        T("+LWin +Oem4@1A", "-LCtrl +LAlt +Left -Left -LAlt +LCtrl", null, Layout.US, false, Place.Browser); T("+LWin +Oem6@1B", "-LCtrl +LAlt +Right -Right -LAlt +LCtrl", null, Layout.UK, false, Place.Files); // [ ]
+        T("+LWin +Oem4@1A", "-LCtrl +LAlt +Left -Left -LAlt +LCtrl", null, Layout.US, false, Place.Browser); T("+LWin +LShift +Oem4@1A", "+Tab -Tab", null, Layout.US, false, Place.Browser); T("+LWin +Oem6@1B", "-LCtrl +LAlt +Right -Right -LAlt +LCtrl", null, Layout.UK, false, Place.Files); // [ ]; Shift: previous tab
         T("+LWin +OemPlus@1B", "pass", null, Layout.German, false, Place.Browser); T("+LWin +Oem3@27", "pass"); T("+LWin +LShift +Z", "pass", s => s.MacShortcuts = false); T("+LWin +Back", "pass", s => s.MacShortcuts = false); // Cmd++ zooms; Cmd+Ö elsewhere is Ctrl+Ö
         T("+LAlt +Up", "+Mask -Mask -LAlt +LCtrl +Up -Up -LCtrl +LAlt +Mask -Mask"); T("+LShift +LAlt +Down", "+Mask -Mask -LAlt +LCtrl +Down -Down -LCtrl +LAlt +Mask -Mask");
         int asked = 0; Engine e2 = new Engine(new Settings()) { Where = () => { asked++; return Place.Files; } }; Play(e2, "+LWin +C"); Check.Same("the window in front is only asked when needed", asked, 0);
