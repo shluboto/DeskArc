@@ -18,7 +18,13 @@ struct Source {
     // Windows' virtual keys in the same places (kbdlayout.info). Letters and digits stand for
     // themselves, a number is a VK_OEM key, 0 is a key to leave alone.
     let keys: [[Any]]
+    // With Option, instead of the Mac's character: what a Mac has on a key that types
+    // something else on Windows, and Windows on AltGr, which is Option here.
+    var kept: [UInt32: Character] = [:]
 }
+
+// Only layouts whose plain keys are the same on both systems belong here (nearly all of 48).
+func key(_ character: Character) -> UInt32 { character.unicodeScalars.first!.value }
 
 let digits: [Any] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 let sources = [
@@ -53,7 +59,73 @@ let sources = [
         ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P", 0xDD, 0xBA],
         ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M", 0xC0, 0xDC],
         [0xE2, "W", "X", "C", "V", "B", "N", 0xBC, 0xBE, 0xBF, 0xDF],
+    ], kept: [0xDE: "`"]),
+    Source(name: "Spanish", mac: "Spanish-ISO", keys: [
+        [0xDC] + digits + [0xDB, 0xDD],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xBA, 0xBB],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
     ]),
+    Source(name: "LatinAmerican", mac: "LatinAmerican", keys: [
+        [0xDC] + digits + [0xDB, 0xDD],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xBA, 0xBB],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ]),
+    Source(name: "Italian", mac: "Italian-Pro", keys: [
+        [0xDC] + digits + [0xDB, 0xDD],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xBA, 0xBB],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ]),
+    Source(name: "SwissFrench", mac: "SwissFrench", keys: [
+        [0xBF] + digits + [0xDB, 0xDD],
+        ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", 0xBA, 0xC0],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xDE, 0xDC, 0xDF],
+        [0xE2, "Y", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ]),
+    Source(name: "Belgian", mac: "Belgian", keys: [
+        [0xDE] + digits + [0xDB, 0xBD],
+        ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P", 0xDD, 0xBA],
+        ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M", 0xC0, 0xDC],
+        [0xE2, "W", "X", "C", "V", "B", "N", 0xBC, 0xBE, 0xBF, 0xBB],
+    ], kept: [0xDE: "`"]),
+    Source(name: "Portuguese", mac: "Portuguese", keys: [
+        [0xDC] + digits + [0xDB, 0xDD],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xBB, 0xBA],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ]),
+    Source(name: "Brazilian", mac: "Brazilian-ABNT2", keys: [
+        [0xC0] + digits + [0xBD, 0xBB],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xDB, 0xDD],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xBA, 0xDE, 0xDC],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBF],
+    ]),
+    Source(name: "Danish", mac: "Danish", keys: [
+        [0xDC] + digits + [0xBB, 0xDB],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xDD, 0xBA],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ], kept: [key("E"): "€"]),
+    Source(name: "Norwegian", mac: "Norwegian", keys: [
+        [0xDC] + digits + [0xBB, 0xDB],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xDD, 0xBA],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ], kept: [key("2"): "@", key("4"): "$", 0xDB: "´"]),
+    Source(name: "Swedish", mac: "Swedish-Pro", keys: [
+        [0xDC] + digits + [0xBB, 0xDB],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xDD, 0xBA],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ], kept: [key("E"): "€"]),
+    Source(name: "Finnish", mac: "Finnish", keys: [
+        [0xDC] + digits + [0xBB, 0xDB],
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", 0xDD, 0xBA],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Z", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ], kept: [key("E"): "€"]),
 ]
 
 // An accent that waits for the next letter is written as Unicode's combining accent.
@@ -69,32 +141,47 @@ func layoutData(_ name: String) -> Data {
     return Unmanaged<CFData>.fromOpaque(data).takeUnretainedValue() as Data
 }
 
-// What the key types with Option, or Shift and Option; 0 when it is nothing Windows can show.
-func typed(_ layout: Data, _ code: Int, shift: Bool) -> UInt32 {
+// The accent a key starts, on its own; nil when it starts none.
+func aloneAccent(_ layout: Data, _ code: Int, _ modifiers: UInt32) -> String? {
+    var dead: UInt32 = 0
+    _ = press(layout, code, modifiers, &dead)
+
+    return dead == 0 ? nil : press(layout, 49, 0, &dead) // space
+}
+
+func press(_ layout: Data, _ code: Int, _ modifiers: UInt32, _ dead: inout UInt32) -> String {
     layout.withUnsafeBytes { bytes in
         let table = bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress!
         let isoKeyboard: UInt32 = 41
-        var dead: UInt32 = 0
         var length = 0
         var text = [UniChar](repeating: 0, count: 4)
+        UCKeyTranslate(
+            table, UInt16(code), UInt16(kUCKeyActionDown), modifiers, isoKeyboard, 0,
+            &dead, text.count, &length, &text,
+        )
 
-        func press(_ key: Int, _ modifiers: UInt32) {
-            UCKeyTranslate(
-                table, UInt16(key), UInt16(kUCKeyActionDown), modifiers, isoKeyboard, 0,
-                &dead, text.count, &length, &text,
-            )
-        }
-
-        press(code, shift ? 10 : 8)
-        if dead != 0 {
-            press(49, 0) // space: the accent on its own
-            return combining[Character(String(utf16CodeUnits: text, count: length))]!
-        }
-
-        let isApplesOwn = (0xE000...0xF8FF).contains(text[0])
-
-        return length == 1 && text[0] > 32 && !isApplesOwn ? UInt32(text[0]) : 0
+        return String(utf16CodeUnits: text, count: length)
     }
+}
+
+// What the key types with Option, or Shift and Option; 0 when it is nothing Windows can show.
+func typed(_ layout: Data, _ code: Int, shift: Bool) -> UInt32 {
+    let modifiers: UInt32 = shift ? 10 : 8
+    if let accent = aloneAccent(layout, code, modifiers) {
+        return combining[Character(accent)]!
+    }
+
+    var dead: UInt32 = 0
+    let characters = Array(press(layout, code, modifiers, &dead).utf16)
+    guard characters.count == 1, let character = characters.first else { return 0 }
+
+    let isApplesOwn = (0xE000...0xF8FF).contains(character)
+
+    return character > 32 && !isApplesOwn ? UInt32(character) : 0
+}
+
+func keptCharacter(_ character: Character) -> UInt32 {
+    combining[character] ?? key(character)
 }
 
 func quoted(_ values: [UInt32]) -> String {
@@ -111,31 +198,50 @@ func windowsKey(_ key: Any) -> UInt32 {
     (key as? String).map { $0.unicodeScalars.first!.value } ?? UInt32(key as! Int)
 }
 
+// Some Macs show a raised ˆ and ˜ for an accent on its own, others the usual ^ and ~.
+func hasRaisedSigns(_ layout: Data) -> Bool {
+    macRows.joined().contains { code in
+        [UInt32(8), 10].contains { modifiers in
+            ["ˆ", "˜"].contains(aloneAccent(layout, code, modifiers))
+        }
+    }
+}
+
 print("""
 // What Option types on a Mac, for the Windows key in the same place. Written by
 // tools/option-layers.swift from macOS' own keyboard layouts: don't edit it by hand. Each line
 // is a row of keys. 0 is a key that types nothing here, such as the Apple logo; a combining
 // accent (\\u03xx) waits for the next letter.
+using System.Collections.Generic;
+
 namespace MagicBridge
 {
     static class OptionLayers
     {
+        public static readonly Dictionary<Layout, OptionLayer> All =
+            new Dictionary<Layout, OptionLayer>
+        {
 """)
 
-for (index, source) in sources.enumerated() {
+for source in sources {
     let layout = layoutData(source.mac)
     let tables = [
         source.keys.map { row in row.map(windowsKey) },
-        macRows.map { row in row.map { typed(layout, $0, shift: false) } },
+        zip(source.keys, macRows).map { keys, codes in
+            zip(keys, codes).map { key, code in
+                source.kept[windowsKey(key)].map(keptCharacter)
+                    ?? typed(layout, code, shift: false)
+            }
+        },
         macRows.map { row in row.map { typed(layout, $0, shift: true) } },
     ]
     let texts = tables.map { rows in
-        "            " + rows.map(quoted).joined(separator: "\n                + ")
+        "            " + rows.map(quoted).joined(separator: "\n            + ")
     }
 
-    if index > 0 { print("") }
-    print("        public static readonly OptionLayer \(source.name) = new OptionLayer(")
-    print(texts.joined(separator: ",\n") + ");")
+    print("            { Layout.\(source.name), new OptionLayer(")
+    print(texts.joined(separator: ",\n") + ",")
+    print("                \(hasRaisedSigns(layout))) },")
 }
 
-print("    }\n}")
+print("        };\n    }\n}")

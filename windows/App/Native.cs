@@ -495,13 +495,26 @@ namespace MagicBridge
             // a variant such as US International: the keyboard it is based on
             if ((id & 0xF000) == 0xF000) id = VariantBase(id & 0x0FFF);
 
-            return id == 0x0407 || id == 0x0C07 ? Layout.German
-                : id == 0x0409 ? Layout.US
-                : id == 0x0809 ? Layout.UK
-                : id == 0x0807 ? Layout.SwissGerman
-                : id == 0x040C ? Layout.French
-                : Layout.Other;
+            Layout layout;
+
+            return layouts.TryGetValue(id, out layout) ? layout : Layout.Other;
         }
+
+        // Windows' numbers of the keyboards whose Mac Option characters MagicBridge types.
+        static readonly Dictionary<int, Layout> layouts = new Dictionary<int, Layout>
+        {
+            { 0x0409, Layout.US }, { 0x0809, Layout.UK },
+            { 0x0407, Layout.German }, { 0x0C07, Layout.German },
+            { 0x0807, Layout.SwissGerman }, { 0x100C, Layout.SwissFrench },
+            { 0x040C, Layout.French },
+            { 0x080C, Layout.Belgian }, { 0x0813, Layout.Belgian },
+            { 0x0410, Layout.Italian },
+            { 0x040A, Layout.Spanish }, { 0x0C0A, Layout.Spanish },
+            { 0x080A, Layout.LatinAmerican },
+            { 0x0816, Layout.Portuguese }, { 0x0416, Layout.Brazilian },
+            { 0x0406, Layout.Danish }, { 0x0414, Layout.Norwegian },
+            { 0x041D, Layout.Swedish }, { 0x040B, Layout.Finnish }
+        };
 
         static readonly Dictionary<int, int> variants = new Dictionary<int, int>();
 

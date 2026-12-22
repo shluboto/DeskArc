@@ -27,7 +27,11 @@ namespace MagicBridge
     public enum FnKey { None, RightCommand, CapsLock }
 
     // the Windows keyboard layouts whose Mac Option characters MagicBridge types
-    public enum Layout { Other, German, US, UK, SwissGerman, French }
+    public enum Layout
+    {
+        Other, US, UK, German, SwissGerman, SwissFrench, French, Belgian, Italian, Spanish,
+        LatinAmerican, Portuguese, Brazilian, Danish, Norwegian, Swedish, Finnish
+    }
 
     public enum OutKind { Key, Char, Action }
 
@@ -103,6 +107,7 @@ namespace MagicBridge
         int scan; // of the key being handled
         // a combining accent that waits for the next key, such as Option+N for ~
         char pendingAccent;
+        char pendingAlone; // what it types when no letter follows
 
         public bool FnHeld { get { return fnHeld; } }
 
@@ -386,7 +391,10 @@ namespace MagicBridge
             if (releaseCtrl) Mod(VK.LCtrl, false);
         }
 
-        bool MacOption() { return Settings.MacOptionChars && Layout != Layout.Other; }
+        bool MacOption()
+        {
+            return Settings.MacOptionChars && OptionLayers.All.ContainsKey(Layout);
+        }
 
         bool Option(int vk, bool down)
         {
@@ -491,7 +499,7 @@ namespace MagicBridge
             char accent = pendingAccent;
             pendingAccent = '\0';
             char joined = key == VK.Space
-                ? Alone(accent)
+                ? pendingAlone
                 : Accented(accent, key, Shift() || CapsLock);
             if (joined != '\0')
             {
@@ -499,7 +507,7 @@ namespace MagicBridge
                 return true;
             }
 
-            Chord(Alone(accent));
+            Chord(pendingAlone);
 
             return false;
         }
@@ -579,15 +587,11 @@ namespace MagicBridge
         bool OptionCharacter(int key)
         {
             bool shift = Shift();
-            OptionLayer layer = Layout == Layout.US ? OptionLayers.US
-                : Layout == Layout.UK ? OptionLayers.UK
-                : Layout == Layout.SwissGerman ? OptionLayers.SwissGerman
-                : Layout == Layout.French ? OptionLayers.French
-                : OptionLayers.German;
-            char character = layer.Of(key, shift);
+            char character = OptionLayers.All[Layout].Of(key, shift);
             if (OptionLayer.IsAccent(character))
             {
                 pendingAccent = character;
+                pendingAlone = OptionLayers.All[Layout].Alone(character);
                 Tap(VK.Mask); // Mask: releasing Option then opens no menu
                 return true;
             }
@@ -912,18 +916,6 @@ namespace MagicBridge
             }
 
             return false;
-        }
-
-        // The accent on its own. A US Mac has other signs for ^ and ~.
-        char Alone(char accent)
-        {
-            bool isUs = Layout == Layout.US;
-
-            return accent == '\u0301' ? '\u00B4'
-                : accent == '\u0302' ? (isUs ? '\u02C6' : '^')
-                : accent == '\u0303' ? (isUs ? '\u02DC' : '~')
-                : accent == '\u0308' ? '\u00A8'
-                : '`';
         }
 
         static char Accented(char accent, int key, bool shift)

@@ -429,6 +429,38 @@ public class EngineTests
         T("+LAlt +1", "pass", null, Layout.French);
     }
 
+    // One key of each layout that a wrong table would get wrong.
+    [Fact]
+    public void OtherOptionLayers()
+    {
+        OptionTypes(Layout.SwissFrench, "G @ \u201A", "Oem8 \u00B6 \u2022");
+        OptionTypes(Layout.Belgian, "5 { [", "Oem5 @ #");
+        OptionTypes(Layout.Italian, "Oem3 @ \u00C7", "Oem1 [ {", "OemPlus ] }");
+        OptionTypes(Layout.Spanish, "2 @ \u02DD", "Oem7 { \u00AB", "Oem2 } \u00BB");
+        OptionTypes(Layout.Portuguese, "2 @ \uFB01", "8 [ {", "9 ] }");
+        OptionTypes(Layout.Danish, "Oem2 @ \u00BA", "8 [ {", "9 ] }");
+        OptionTypes(Layout.Norwegian, "8 [ {", "9 ] }", "7 | \\");
+        OptionTypes(Layout.Swedish, "2 @ \u201D", "7 | \\", "8 [ {");
+        OptionTypes(Layout.Finnish, "2 @ \u201D", "7 | \\", "8 [ {");
+        T("+LAlt +Q", "+Mask -Mask -LAlt '@' +LAlt +Mask -Mask", null, Layout.LatinAmerican);
+        T("+LAlt +Oem7", "+Mask -Mask -LAlt '~' +LAlt +Mask -Mask", null, Layout.Brazilian);
+        AccentJoins(Layout.Italian, "N", "Space", "\u02DC");
+        AccentJoins(Layout.Swedish, "Oem1", "Space", "~");
+    }
+
+    // A Mac has these on a key that types something else on Windows.
+    [Fact]
+    public void CharactersWindowsHasOnAltGrStay()
+    {
+        T("+LAlt +2", "+Mask -Mask -LAlt '@' +LAlt +Mask -Mask", null, Layout.Norwegian);
+        T("+LAlt +4", "+Mask -Mask -LAlt '$' +LAlt +Mask -Mask", null, Layout.Norwegian);
+        AccentJoins(Layout.Norwegian, "Oem4", "E", "\u00E9");
+        AccentJoins(Layout.French, "Oem7", "Space", "`");
+        AccentJoins(Layout.Belgian, "Oem7", "Space", "`");
+        foreach (Layout nordic in new[] { Layout.Danish, Layout.Swedish, Layout.Finnish })
+            T("+LAlt +E", "+Mask -Mask -LAlt '\u20AC' +LAlt +Mask -Mask", null, nordic);
+    }
+
     [Fact]
     public void TopRowKeys()
     {

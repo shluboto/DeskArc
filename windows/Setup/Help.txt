@@ -40,8 +40,10 @@ MagicBridge - Apple keyboard and mouse on Windows 11
                           Cmd+I = Properties, Cmd+Up / Cmd+Down = up a folder / open,
                           Shift+Cmd+G = address bar
    Explorer and browsers  Cmd+[ / Cmd+] = back / forward (German layout: Cmd+Ö / Cmd+Ä)
-   Option+key             the characters of a Mac with the same layout (German, US, UK,
-                          Swiss German, French). Accents wait for the next key:
+   Option+key             the characters of a Mac with the same layout (German, Swiss,
+                          US, UK, French, Belgian, Italian, Spanish, Latin American,
+                          Portuguese, Brazilian, Danish, Norwegian, Swedish,
+                          Finnish; most untested on real keyboards). Accents wait for the next key:
                           Option+N, then N = ñ or Space = ~
 
 2. MOUSE SCROLLING

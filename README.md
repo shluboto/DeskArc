@@ -8,8 +8,9 @@ Look for its icon, two screens joined by an arc: near the clock on Windows, in t
 ## What it does
 
 - **Keyboard:** Cmd works as Ctrl, control as the Windows key, the top row controls brightness, media and volume, and Option
-  types the characters of a Mac layout: German, US, UK, Swiss German and French, taken from macOS (reports are
-  welcome in [issue #5](https://github.com/shluboto/MagicBridge/issues/5)). In full-screen games F1 to F12 stay normal F-keys.
+  types the characters of a Mac layout: German, Swiss, US, UK, French, Belgian, Italian, Spanish, Latin American,
+  Portuguese, Brazilian, Danish, Norwegian, Swedish and Finnish, taken from macOS (reports are welcome in
+  [issue #5](https://github.com/shluboto/MagicBridge/issues/5)). In full-screen games F1 to F12 stay normal F-keys.
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
 - **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 15 seconds.
 
