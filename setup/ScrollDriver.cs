@@ -25,7 +25,7 @@ static class ScrollDriver
     public static readonly string LogFile = Path.Combine(Data, "driver.log");
 
     // Raise this when the driver setup or the repair changes: only then does an update need admin rights.
-    const int Level = 4;
+    const int Level = 5;
     const string LevelKey = "SOFTWARE\\MagicBridge";
 
     static void Log(string s)
