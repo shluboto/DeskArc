@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="../App/Engine.cs" Link="App/Engine.cs" />
     <Compile Include="../App/MouseLogic.cs" Link="App/MouseLogic.cs" />
+    <Compile Include="../App/MouseQueue.cs" Link="App/MouseQueue.cs" />
     <Compile Include="../App/RepairWatch.cs" Link="App/RepairWatch.cs" />
     <Compile Include="../App/Config.cs" Link="App/Config.cs" />
     <Compile Include="../App/Pairing.cs" Link="App/Pairing.cs" />

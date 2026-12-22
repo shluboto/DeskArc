@@ -41,8 +41,8 @@ rules are read for.
 ## Layout
 One folder per computer, each with its app, installer and tests; `shared/` holds what both use (the icons).
 - `windows/`: a .NET solution (`MagicBridge.slnx`). Build output goes to `windows/artifacts/`.
-  - `App/`: the tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `MouseLogic.cs`, `RepairWatch.cs`,
-    `Pairing.cs` and `Switcher.cs` make no Windows calls. `Native.cs` sets HDR brightness with an undocumented
+  - `App/`: the tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `MouseLogic.cs`, `MouseQueue.cs`,
+    `RepairWatch.cs`, `Pairing.cs` and `Switcher.cs` make no Windows calls. `MouseHook.cs` runs on a thread of its own. `Native.cs` sets HDR brightness with an undocumented
     DisplayConfigSetDeviceInfo type.
   - `Setup/`: the installer, which carries the app's exe. It starts itself again with admin rights for the scroll driver, and
     the scheduled task runs its copy in Program Files as SYSTEM.
@@ -91,6 +91,11 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   that changes Check for Updates, try it on both computers; a broken updater leaves only installing the new version by hand.
 - Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:
   `MacRadio.pair` waits for the device's own `isPaired`.
+- PC: never call `SendInput` from the mouse hook, nor start a second one inside a key's. Windows delivers the next event while
+  the first call still runs; the nested call hung in the kernel (memory dump, 2026-12-22): lag first, then no keys, no menu, and
+  a process only a PC restart could end. The mouse hook queues for another thread, `TrayApp.SendKeys` sends one after another.
+- PC: with display scaling, the mouse hook's point is in the screen's pixels, but `GetCursorPos` and `GetPhysicalCursorPos` are
+  scaled for this app, which isn't DPI-aware: use `Native.CursorInPixels`.
 - Some monitors (seen on a Philips OLED) hide brightness in HDR; DDC "succeeds" but reads back unchanged → verify by read-back.
 - Files downloaded with Safari keep com.apple.quarantine, also inside a DMG built from them → Gatekeeper asks
   again ("Open Anyway") for each changed build.

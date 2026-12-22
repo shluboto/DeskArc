@@ -50,7 +50,9 @@ namespace MagicBridge
             public int y;
         }
 
-        [DllImport("user32.dll")] public static extern bool GetPhysicalCursorPos(out POINT point);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
 
         [StructLayout(LayoutKind.Sequential)]
         struct KEYBDINPUT
@@ -99,6 +101,13 @@ namespace MagicBridge
         {
             public IntPtr handle;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string description;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct LASTINPUTINFO
+        {
+            public uint cbSize;
+            public uint dwTime;
         }
 
         public delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
@@ -241,6 +250,30 @@ namespace MagicBridge
         }
 
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+
+        // The pointer in the screen's own pixels, as the mouse hook gives them. Windows scales
+        // what it tells a program that doesn't handle display scaling, also in
+        // GetPhysicalCursorPos.
+        public static POINT CursorInPixels()
+        {
+            POINT point;
+            IntPtr perMonitor = new IntPtr(-3); // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE
+            IntPtr before = SetThreadDpiAwarenessContext(perMonitor);
+            GetCursorPos(out point);
+            if (before != IntPtr.Zero) SetThreadDpiAwarenessContext(before);
+
+            return point;
+        }
+
+        // When the last key or mouse event came, in Environment.TickCount.
+        public static int LastInput()
+        {
+            LASTINPUTINFO info = new LASTINPUTINFO();
+            info.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            GetLastInputInfo(ref info);
+
+            return unchecked((int)info.dwTime);
+        }
 
         // Lets go of modifier keys Windows still counts as held, for example when the
         // program was replaced while one was down. The unassigned key in front keeps a
