@@ -14,7 +14,8 @@ namespace MagicBridge
         public IntPtr Handle;
         public uint Type;
         public string Name = "";
-        public ushort Page, Usage;
+        public ushort Page;
+        public ushort Usage;
     }
 
     public static class Native
@@ -24,35 +25,51 @@ namespace MagicBridge
         [StructLayout(LayoutKind.Sequential)]
         public struct KBDLLHOOKSTRUCT
         {
-            public int vkCode, scanCode, flags, time;
+            public int vkCode;
+            public int scanCode;
+            public int flags;
+            public int time;
             public IntPtr dwExtraInfo;
         }
 
         [StructLayout(LayoutKind.Sequential)]
         public struct MSLLHOOKSTRUCT
         {
-            public int x, y, mouseData, flags, time;
+            public int x;
+            public int y;
+            public int mouseData;
+            public int flags;
+            public int time;
             public IntPtr dwExtraInfo;
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        public struct POINT { public int x, y; }
+        public struct POINT
+        {
+            public int x;
+            public int y;
+        }
 
-        [DllImport("user32.dll")] public static extern bool GetPhysicalCursorPos(out POINT p);
+        [DllImport("user32.dll")] public static extern bool GetPhysicalCursorPos(out POINT point);
 
         [StructLayout(LayoutKind.Sequential)]
         struct KEYBDINPUT
         {
-            public ushort wVk, wScan;
-            public uint dwFlags, time;
+            public ushort wVk;
+            public ushort wScan;
+            public uint dwFlags;
+            public uint time;
             public IntPtr dwExtraInfo;
         }
 
         [StructLayout(LayoutKind.Sequential)]
         struct MOUSEINPUT
         {
-            public int dx, dy;
-            public uint mouseData, dwFlags, time;
+            public int dx;
+            public int dy;
+            public uint mouseData;
+            public uint dwFlags;
+            public uint time;
             public IntPtr dwExtraInfo;
         }
 
@@ -67,7 +84,7 @@ namespace MagicBridge
         struct INPUT
         {
             public uint type;
-            public InputUnion u;
+            public InputUnion union;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -80,99 +97,131 @@ namespace MagicBridge
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct PHYSICAL_MONITOR
         {
-            public IntPtr h;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string desc;
+            public IntPtr handle;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string description;
         }
 
-        public delegate IntPtr HookProc(int code, IntPtr w, IntPtr l);
-        delegate bool MonitorProc(IntPtr mon, IntPtr dc, IntPtr rect, IntPtr data);
+        public delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
-        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int id, HookProc p, IntPtr mod, uint thread);
-        [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr h);
-        [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string n);
-        [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
-        [DllImport("user32.dll")] static extern uint MapVirtualKey(uint c, uint t);
+        delegate bool MonitorProc(IntPtr monitor, IntPtr dc, IntPtr rect, IntPtr data);
+
+        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int id, HookProc proc, IntPtr module, uint thread);
+        [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr hook);
+        [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
+        [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+        [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-        [StructLayout(LayoutKind.Sequential)] struct RECT { public int l, t, r, b; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct RECT
+        {
+            public int left;
+            public int top;
+            public int right;
+            public int bottom;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         struct MONITORINFO
         {
             public int size;
-            public RECT mon, work;
+            public RECT monitor;
+            public RECT work;
             public int flags;
         }
 
-        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
-        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT rect);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, int flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
         [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
         [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
 
-        static int fsTick;
-        static bool fsLast;
+        static int fullScreenCheckedAt;
+        static bool fullScreenLast;
 
         // True when the window in front covers its whole screen (games, also full-screen
         // videos).
         public static bool ForegroundFullScreen()
         {
             int now = Environment.TickCount;
-            if (unchecked(now - fsTick) < 500 && fsTick != 0) return fsLast;
-            fsTick = now;
-            fsLast = false;
-            int st;
+            bool fresh = unchecked(now - fullScreenCheckedAt) < 500
+                && fullScreenCheckedAt != 0;
+            if (fresh) return fullScreenLast;
+
+            fullScreenCheckedAt = now;
+            fullScreenLast = false;
+            int state;
             // exclusive full screen (Direct3D)
-            if (SHQueryUserNotificationState(out st) == 0 && st == 3) return fsLast = true;
-            IntPtr h = GetForegroundWindow();
-            if (h == IntPtr.Zero || h == GetShellWindow()) return false;
-            StringBuilder c = new StringBuilder(64);
-            GetClassName(h, c, 64);
-            string cls = c.ToString();
-            if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd") return false;
-            RECT r;
-            MONITORINFO mi = new MONITORINFO();
-            mi.size = Marshal.SizeOf(typeof(MONITORINFO));
-            // WS_MAXIMIZE with a title bar: an ordinary maximized window
-            if ((GetWindowLong(h, -16) & 0x01C00000) == 0x01C00000) return false;
-            if (!GetWindowRect(h, out r) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref mi))
-                return false;
-            return fsLast = r.l <= mi.mon.l
-                && r.t <= mi.mon.t
-                && r.r >= mi.mon.r
-                && r.b >= mi.mon.b;
+            if (SHQueryUserNotificationState(out state) == 0 && state == 3)
+            {
+                fullScreenLast = true;
+                return true;
+            }
+
+            IntPtr window = GetForegroundWindow();
+            if (window == IntPtr.Zero || window == GetShellWindow()) return false;
+
+            string windowClass = ClassOf(window);
+            bool desktop = windowClass == "Progman"
+                || windowClass == "WorkerW"
+                || windowClass == "Shell_TrayWnd";
+            if (desktop) return false;
+
+            fullScreenLast = CoversScreen(window);
+
+            return fullScreenLast;
         }
 
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
-        [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint t);
-        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder name, ref int size);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
+        static bool CoversScreen(IntPtr window)
+        {
+            RECT rect;
+            MONITORINFO info = new MONITORINFO();
+            info.size = Marshal.SizeOf(typeof(MONITORINFO));
+            // WS_MAXIMIZE with a title bar: an ordinary maximized window
+            if ((GetWindowLong(window, -16) & 0x01C00000) == 0x01C00000) return false;
+
+            bool measured = GetWindowRect(window, out rect)
+                && GetMonitorInfo(MonitorFromWindow(window, 2), ref info);
+            if (!measured) return false;
+
+            return rect.left <= info.monitor.left
+                && rect.top <= info.monitor.top
+                && rect.right >= info.monitor.right
+                && rect.bottom >= info.monitor.bottom;
+        }
+
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, IntPtr processId);
+        [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint thread);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint processId);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint node, string id, int flags);
 
         public static bool DevicePresent(string id)
         {
             uint node;
+
             return CM_Locate_DevNodeW(out node, id, 0) == 0; // flags 0: present only
         }
 
-        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
         [DllImport("user32.dll")] public static extern bool LockWorkStation();
         [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
-        [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint vk);
-        [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
-        [DllImport("user32.dll")] static extern uint GetRawInputDeviceList([In, Out] RAWINPUTDEVICELIST[] l, ref uint n, uint size);
-        [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", CharSet = CharSet.Unicode)] static extern uint GetRawInputDeviceInfo(IntPtr h, uint cmd, IntPtr data, ref uint size);
-        [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr r, MonitorProc p, IntPtr d);
-        [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr m, out uint n);
-        [DllImport("dxva2.dll")] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr m, uint n, [Out] PHYSICAL_MONITOR[] a);
-        [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitor(IntPtr h);
-        [DllImport("dxva2.dll")] static extern bool GetMonitorBrightness(IntPtr h, out uint min, out uint cur, out uint max);
-        [DllImport("dxva2.dll")] static extern bool SetMonitorBrightness(IntPtr h, uint v);
-        [DllImport("dxva2.dll")] static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte code, IntPtr type, out uint cur, out uint max);
-        [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr h, byte code, uint v);
+        [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, uint mods, uint vk);
+        [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
+        [DllImport("user32.dll")] static extern uint GetRawInputDeviceList([In, Out] RAWINPUTDEVICELIST[] list, ref uint count, uint size);
+        [DllImport("user32.dll", EntryPoint = "GetRawInputDeviceInfoW", CharSet = CharSet.Unicode)] static extern uint GetRawInputDeviceInfo(IntPtr device, uint command, IntPtr data, ref uint size);
+        [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorProc proc, IntPtr data);
+        [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr monitor, out uint count);
+        [DllImport("dxva2.dll")] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr monitor, uint count, [Out] PHYSICAL_MONITOR[] monitors);
+        [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitor(IntPtr monitor);
+        [DllImport("dxva2.dll")] static extern bool GetMonitorBrightness(IntPtr monitor, out uint min, out uint current, out uint max);
+        [DllImport("dxva2.dll")] static extern bool SetMonitorBrightness(IntPtr monitor, uint value);
+        [DllImport("dxva2.dll")] static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr monitor, byte code, IntPtr type, out uint current, out uint max);
+        [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr monitor, byte code, uint value);
         [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
         [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint paths, byte[] pathArray, ref uint modes, byte[] modeArray, IntPtr topology);
         [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(byte[] packet);
@@ -198,7 +247,7 @@ namespace MagicBridge
         // lone Win or Alt from opening a menu.
         public static void ReleaseModifiers()
         {
-            List<Out> l = new List<Out>();
+            List<Out> output = new List<Out>();
             int[] modifiers =
             {
                 VK.LWin, VK.RWin, VK.LCtrl, VK.RCtrl, VK.LAlt, VK.RAlt, VK.LShift, VK.RShift
@@ -206,173 +255,199 @@ namespace MagicBridge
             foreach (int vk in modifiers)
             {
                 if ((GetAsyncKeyState(vk) & 0x8000) != 0)
-                    l.Add(new Out { Kind = OutKind.Key, Vk = vk, Down = false });
+                    output.Add(new Out { Kind = OutKind.Key, Vk = vk, Down = false });
             }
-            if (l.Count == 0) return;
-            l.Insert(0, new Out { Kind = OutKind.Key, Vk = VK.Mask, Down = true });
-            l.Insert(1, new Out { Kind = OutKind.Key, Vk = VK.Mask, Down = false });
-            Send(l);
+
+            if (output.Count == 0) return;
+
+            output.Insert(0, new Out { Kind = OutKind.Key, Vk = VK.Mask, Down = true });
+            output.Insert(1, new Out { Kind = OutKind.Key, Vk = VK.Mask, Down = false });
+
+            Send(output);
         }
 
         public static void Send(List<Out> items)
         {
-            List<INPUT> l = new List<INPUT>();
-            foreach (Out x in items)
+            List<INPUT> inputs = new List<INPUT>();
+            foreach (Out item in items)
             {
-                if (x.Kind == OutKind.Action)
+                if (item.Kind == OutKind.Action)
                 {
-                    RunAction(x.Action);
+                    RunAction(item.Action);
                     continue;
                 }
-                INPUT i = new INPUT();
-                i.type = 1;
-                i.u.ki.dwExtraInfo = Tag;
-                i.u.ki.dwFlags = x.Down ? 0u : 2u;
-                if (x.Kind == OutKind.Char)
-                {
-                    i.u.ki.wScan = x.Ch;
-                    i.u.ki.dwFlags |= 4;
-                }
-                else
-                {
-                    i.u.ki.wVk = (ushort)x.Vk;
-                    i.u.ki.wScan = (ushort)MapVirtualKey((uint)x.Vk, 0);
-                    if (Extended(x.Vk)) i.u.ki.dwFlags |= 1;
-                }
-                l.Add(i);
+
+                inputs.Add(KeyInput(item));
             }
-            if (l.Count > 0)
-                SendInput((uint)l.Count, l.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+
+            if (inputs.Count > 0)
+                SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        static INPUT KeyInput(Out item)
+        {
+            INPUT input = new INPUT();
+            input.type = 1;
+            input.union.ki.dwExtraInfo = Tag;
+            input.union.ki.dwFlags = item.Down ? 0u : 2u;
+            if (item.Kind == OutKind.Char)
+            {
+                input.union.ki.wScan = item.Character;
+                input.union.ki.dwFlags |= 4;
+            }
+            else
+            {
+                input.union.ki.wVk = (ushort)item.Vk;
+                input.union.ki.wScan = (ushort)MapVirtualKey((uint)item.Vk, 0);
+                if (Extended(item.Vk)) input.union.ki.dwFlags |= 1;
+            }
+
+            return input;
         }
 
         public static void SendMouse(List<MouseOut> items)
         {
-            List<INPUT> l = new List<INPUT>();
-            foreach (MouseOut x in items)
+            List<INPUT> inputs = new List<INPUT>();
+            foreach (MouseOut item in items)
             {
-                if (x.Kind == MouseOutKind.RightClick)
+                if (item.Kind == MouseOutKind.RightClick)
                 {
-                    l.Add(Mouse(0x0008, 0));
-                    l.Add(Mouse(0x0010, 0));
+                    inputs.Add(Mouse(0x0008, 0));
+                    inputs.Add(Mouse(0x0010, 0));
                 }
                 else
                 {
-                    l.Add(Mouse(x.Kind == MouseOutKind.Wheel ? 0x0800u : 0x1000u, x.Amount));
+                    uint flags = item.Kind == MouseOutKind.Wheel ? 0x0800u : 0x1000u;
+                    inputs.Add(Mouse(flags, item.Amount));
                 }
             }
-            if (l.Count > 0)
-                SendInput((uint)l.Count, l.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+
+            if (inputs.Count > 0)
+                SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf(typeof(INPUT)));
         }
 
         static INPUT Mouse(uint flags, int data)
         {
-            INPUT i = new INPUT();
-            i.u.mi.dwFlags = flags;
-            i.u.mi.mouseData = unchecked((uint)data);
-            i.u.mi.dwExtraInfo = Tag;
-            return i;
+            INPUT input = new INPUT();
+            input.union.mi.dwFlags = flags;
+            input.union.mi.mouseData = unchecked((uint)data);
+            input.union.mi.dwExtraInfo = Tag;
+
+            return input;
         }
 
-        static void RunAction(AppAction a)
+        static void RunAction(AppAction action)
         {
-            if (a == AppAction.BrightnessUp)
+            if (action == AppAction.BrightnessUp)
             {
                 ChangeBrightness(10);
             }
-            else if (a == AppAction.BrightnessDown)
+            else if (action == AppAction.BrightnessDown)
             {
                 ChangeBrightness(-10);
             }
-            else if (a == AppAction.Lock)
+            else if (action == AppAction.Lock)
             {
                 ThreadPool.QueueUserWorkItem(delegate { LockWorkStation(); });
             }
-            else if (a == AppAction.Minimize)
+            else if (action == AppAction.Minimize)
             {
-                IntPtr h = GetForegroundWindow();
-                ThreadPool.QueueUserWorkItem(delegate { ShowWindow(h, 6); });
+                IntPtr window = GetForegroundWindow();
+                ThreadPool.QueueUserWorkItem(delegate { ShowWindow(window, 6); });
             }
-            else if (a == AppAction.HideOthers)
+            else if (action == AppAction.HideOthers)
             {
-                IntPtr h = GetForegroundWindow();
-                ThreadPool.QueueUserWorkItem(delegate { MinimizeAllBut(h); });
+                IntPtr window = GetForegroundWindow();
+                ThreadPool.QueueUserWorkItem(delegate { MinimizeAllBut(window); });
             }
         }
 
-        delegate bool EnumProc(IntPtr h, IntPtr p);
-        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr h, int index);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        delegate bool EnumProc(IntPtr window, IntPtr param);
+
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr param);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint command);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr window, int index);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
         // Hide others, as on a Mac: every normal app window except the one in front.
         static void MinimizeAllBut(IntPtr keep)
         {
-            EnumWindows(delegate(IntPtr h, IntPtr p)
+            EnumWindows(delegate(IntPtr window, IntPtr param)
             {
                 // no owner, no tool window
-                bool app = IsWindowVisible(h)
-                    && !IsIconic(h)
-                    && GetWindow(h, 4) == IntPtr.Zero
-                    && (GetWindowLong(h, -20) & 0x80) == 0;
-                if (h != keep
+                bool app = IsWindowVisible(window)
+                    && !IsIconic(window)
+                    && GetWindow(window, 4) == IntPtr.Zero
+                    && (GetWindowLong(window, -20) & 0x80) == 0;
+                bool hide = window != keep
                     && app
-                    && ClassOf(h) != "Progman"
-                    && ClassOf(h) != "Shell_TrayWnd")
-                    ShowWindow(h, 6);
+                    && ClassOf(window) != "Progman"
+                    && ClassOf(window) != "Shell_TrayWnd";
+                if (hide) ShowWindow(window, 6);
+
                 return true;
             }, IntPtr.Zero);
         }
 
-        static string ClassOf(IntPtr h)
+        static string ClassOf(IntPtr window)
         {
-            StringBuilder s = new StringBuilder(64);
-            GetClassName(h, s, 64);
-            return s.ToString();
+            StringBuilder name = new StringBuilder(64);
+            GetClassName(window, name, 64);
+
+            return name.ToString();
         }
 
         // Explorer and the desktop behave like the Finder, browsers like Safari.
         public static Place Front()
         {
-            IntPtr h = GetForegroundWindow();
-            string c = ClassOf(h);
-            if (c == "CabinetWClass"
-                || c == "ExploreWClass"
-                || c == "Progman"
-                || c == "WorkerW")
-                return Place.Files;
-            if (c == "MozillaWindowClass") return Place.Browser;
+            IntPtr window = GetForegroundWindow();
+            string windowClass = ClassOf(window);
+            bool files = windowClass == "CabinetWClass"
+                || windowClass == "ExploreWClass"
+                || windowClass == "Progman"
+                || windowClass == "WorkerW";
+            if (files) return Place.Files;
+            if (windowClass == "MozillaWindowClass") return Place.Browser;
             // also used by apps such as VS Code, so the program decides
-            if (c != "Chrome_WidgetWin_1") return Place.Other;
+            if (windowClass != "Chrome_WidgetWin_1") return Place.Other;
+
             try
             {
-                // Runs inside the keyboard hook, which Windows drops when it is slow: ask
-                // for this one process only.
-                uint pid;
-                GetWindowThreadProcessId(h, out pid);
-                // PROCESS_QUERY_LIMITED_INFORMATION
-                IntPtr p = OpenProcess(0x1000, false, pid);
-                if (p == IntPtr.Zero) return Place.Other;
-                try
-                {
-                    StringBuilder b = new StringBuilder(1024);
-                    int n = b.Capacity;
-                    if (!QueryFullProcessImageName(p, 0, b, ref n)) return Place.Other;
-                    string name = System.IO.Path.GetFileNameWithoutExtension(b.ToString())
-                        .ToLowerInvariant();
-                    string[] browsers = { "chrome", "msedge", "brave", "opera", "vivaldi" };
-                    return Array.IndexOf(browsers, name) >= 0 ? Place.Browser : Place.Other;
-                }
-                finally
-                {
-                    CloseHandle(p);
-                }
+                return IsBrowser(window) ? Place.Browser : Place.Other;
             }
             catch (Exception)
             {
                 return Place.Other;
+            }
+        }
+
+        // Runs inside the keyboard hook, which Windows drops when it is slow: asks for
+        // this one process only.
+        static bool IsBrowser(IntPtr window)
+        {
+            uint processId;
+            GetWindowThreadProcessId(window, out processId);
+            // PROCESS_QUERY_LIMITED_INFORMATION
+            IntPtr process = OpenProcess(0x1000, false, processId);
+            if (process == IntPtr.Zero) return false;
+
+            try
+            {
+                StringBuilder path = new StringBuilder(1024);
+                int size = path.Capacity;
+                if (!QueryFullProcessImageName(process, 0, path, ref size)) return false;
+
+                string name = System.IO.Path.GetFileNameWithoutExtension(path.ToString())
+                    .ToLowerInvariant();
+                string[] browsers = { "chrome", "msedge", "brave", "opera", "vivaldi" };
+
+                return Array.IndexOf(browsers, name) >= 0;
+            }
+            finally
+            {
+                CloseHandle(process);
             }
         }
 
@@ -382,10 +457,11 @@ namespace MagicBridge
         public static Layout KeyboardLayout()
         {
             uint thread = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero);
-            long hkl = GetKeyboardLayout(thread).ToInt64();
-            int id = (int)(hkl >> 16) & 0xFFFF;
+            long layoutHandle = GetKeyboardLayout(thread).ToInt64();
+            int id = (int)(layoutHandle >> 16) & 0xFFFF;
             // a variant such as US International: the keyboard it is based on
             if ((id & 0xF000) == 0xF000) id = VariantBase(id & 0x0FFF);
+
             return id == 0x0407 || id == 0x0C07 ? Layout.German
                 : id == 0x0409 ? Layout.US
                 : id == 0x0809 ? Layout.UK
@@ -400,33 +476,41 @@ namespace MagicBridge
         {
             lock (variants)
             {
-                int b;
-                if (variants.TryGetValue(layoutId, out b)) return b;
-                b = 0;
+                int baseId;
+                if (variants.TryGetValue(layoutId, out baseId)) return baseId;
+
+                baseId = 0;
                 try
                 {
-                    using (Microsoft.Win32.RegistryKey all =
-                        Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                            @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"))
-                    {
-                        foreach (string klid in all.GetSubKeyNames())
-                        {
-                            using (Microsoft.Win32.RegistryKey k = all.OpenSubKey(klid))
-                            {
-                                string v = k.GetValue("Layout Id") as string;
-                                if (v != null && Convert.ToInt32(v, 16) == layoutId)
-                                {
-                                    b = Convert.ToInt32(klid, 16) & 0xFFFF;
-                                    break;
-                                }
-                            }
-                        }
-                    }
+                    baseId = FindVariantBase(layoutId);
                 }
                 catch (Exception) { }
-                variants[layoutId] = b;
-                return b;
+
+                variants[layoutId] = baseId;
+
+                return baseId;
             }
+        }
+
+        // Looks the variant up in the registry's list of keyboard layouts; 0 when absent.
+        static int FindVariantBase(int layoutId)
+        {
+            using (Microsoft.Win32.RegistryKey all =
+                Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"))
+            {
+                foreach (string layoutKey in all.GetSubKeyNames())
+                {
+                    using (Microsoft.Win32.RegistryKey layout = all.OpenSubKey(layoutKey))
+                    {
+                        string value = layout.GetValue("Layout Id") as string;
+                        if (value != null && Convert.ToInt32(value, 16) == layoutId)
+                            return Convert.ToInt32(layoutKey, 16) & 0xFFFF;
+                    }
+                }
+            }
+
+            return 0;
         }
 
         // ---- Apple devices ----
@@ -441,45 +525,61 @@ namespace MagicBridge
 
         public static List<RawDevice> AppleDevices()
         {
-            List<RawDevice> r = new List<RawDevice>();
-            uint n = 0, sz = (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICELIST));
-            GetRawInputDeviceList(null, ref n, sz);
-            if (n == 0) return r;
-            RAWINPUTDEVICELIST[] l = new RAWINPUTDEVICELIST[n];
-            uint got = GetRawInputDeviceList(l, ref n, sz);
-            if (got == uint.MaxValue) return r;
+            List<RawDevice> devices = new List<RawDevice>();
+            uint count = 0;
+            uint entrySize = (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICELIST));
+            GetRawInputDeviceList(null, ref count, entrySize);
+            if (count == 0) return devices;
+
+            RAWINPUTDEVICELIST[] list = new RAWINPUTDEVICELIST[count];
+            uint got = GetRawInputDeviceList(list, ref count, entrySize);
+            if (got == uint.MaxValue) return devices;
+
             for (int i = 0; i < got; i++)
             {
-                RawDevice d = new RawDevice();
-                d.Handle = l[i].hDevice;
-                d.Type = l[i].dwType;
-                uint len = 0;
-                GetRawInputDeviceInfo(d.Handle, 0x20000007, IntPtr.Zero, ref len);
-                if (len == 0) continue;
-                IntPtr buf = Marshal.AllocHGlobal((int)len * 2 + 2);
-                if (GetRawInputDeviceInfo(d.Handle, 0x20000007, buf, ref len) != uint.MaxValue)
-                    d.Name = Marshal.PtrToStringUni(buf);
-                Marshal.FreeHGlobal(buf);
-                if (!AppleId.IsMatch(d.Name)) continue;
-                uint isz = 32;
-                buf = Marshal.AllocHGlobal(32);
-                Marshal.WriteInt32(buf, 32);
-                if (GetRawInputDeviceInfo(d.Handle, 0x2000000b, buf, ref isz) != uint.MaxValue
-                    && d.Type == 2)
-                {
-                    d.Page = (ushort)Marshal.ReadInt16(buf, 20);
-                    d.Usage = (ushort)Marshal.ReadInt16(buf, 22);
-                }
-                Marshal.FreeHGlobal(buf);
-                r.Add(d);
+                RawDevice device = AppleDevice(list[i]);
+                if (device != null) devices.Add(device);
             }
-            return r;
+
+            return devices;
+        }
+
+        // The device with its name and, for HID collections, its usage; null when it
+        // isn't Apple's or has no name.
+        static RawDevice AppleDevice(RAWINPUTDEVICELIST entry)
+        {
+            RawDevice device = new RawDevice();
+            device.Handle = entry.hDevice;
+            device.Type = entry.dwType;
+            uint length = 0;
+            GetRawInputDeviceInfo(device.Handle, 0x20000007, IntPtr.Zero, ref length);
+            if (length == 0) return null;
+
+            IntPtr buffer = Marshal.AllocHGlobal((int)length * 2 + 2);
+            uint read = GetRawInputDeviceInfo(device.Handle, 0x20000007, buffer, ref length);
+            if (read != uint.MaxValue) device.Name = Marshal.PtrToStringUni(buffer);
+            Marshal.FreeHGlobal(buffer);
+            if (!AppleId.IsMatch(device.Name)) return null;
+
+            uint infoSize = 32;
+            buffer = Marshal.AllocHGlobal(32);
+            Marshal.WriteInt32(buffer, 32);
+            read = GetRawInputDeviceInfo(device.Handle, 0x2000000b, buffer, ref infoSize);
+            if (read != uint.MaxValue && device.Type == 2)
+            {
+                device.Page = (ushort)Marshal.ReadInt16(buffer, 20);
+                device.Usage = (ushort)Marshal.ReadInt16(buffer, 22);
+            }
+
+            Marshal.FreeHGlobal(buffer);
+
+            return device;
         }
 
         // "type": 0 = mouse, 1 = keyboard
         public static bool Present(List<RawDevice> all, uint type)
         {
-            return all.Exists(delegate(RawDevice d) { return d.Type == type; });
+            return all.Exists(delegate(RawDevice device) { return device.Type == type; });
         }
 
         // ---- brightness (laptop panels via WMI, external monitors via DDC/CI) ----
@@ -492,13 +592,13 @@ namespace MagicBridge
         public static bool AlwaysSoftDim;
         public static Func<bool> SoftDimActive;
 
-        static void BLog(string s)
+        static void BrightnessLog(string text)
         {
             try
             {
                 System.IO.File.AppendAllText(
                     System.IO.Path.Combine(Config.Dir, "brightness.log"),
-                    DateTime.Now.ToString("s") + " " + s + Environment.NewLine);
+                    DateTime.Now.ToString("s") + " " + text + Environment.NewLine);
             }
             catch (Exception) { }
         }
@@ -512,34 +612,14 @@ namespace MagicBridge
         static void WorkBrightness()
         {
             if (Interlocked.Exchange(ref working, 1) == 1) return;
+
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
-                    int d;
-                    while ((d = Interlocked.Exchange(ref pending, 0)) != 0)
-                    {
-                        bool done = false;
-                        // brighten: remove the darkening first
-                        bool lift = d > 0 && SoftDimActive != null && SoftDimActive();
-                        if (!AlwaysSoftDim && !lift)
-                        {
-                            done = Panel(d);
-                            done |= External(d);
-                            if (!done) done = SdrBrightness(d);
-                        }
-                        BLog("step " + d + ": monitor " + (done ? "changed" : "did not change")
-                            + (AlwaysSoftDim ? " (always dim picture)" : ""));
-                        if (!done)
-                        {
-                            if (SoftDim != null) SoftDim(d);
-                            if (!told && NoBrightness != null)
-                            {
-                                told = true;
-                                NoBrightness();
-                            }
-                        }
-                    }
+                    int delta;
+                    while ((delta = Interlocked.Exchange(ref pending, 0)) != 0)
+                        BrightnessStep(delta);
                 }
                 finally
                 {
@@ -550,16 +630,43 @@ namespace MagicBridge
             });
         }
 
+        // Asks the screens; darkens the picture when none of them changed.
+        static void BrightnessStep(int delta)
+        {
+            bool done = false;
+            // brighten: remove the darkening first
+            bool lift = delta > 0 && SoftDimActive != null && SoftDimActive();
+            if (!AlwaysSoftDim && !lift)
+            {
+                done = Panel(delta);
+                done |= External(delta);
+                if (!done) done = SdrBrightness(delta);
+            }
+
+            BrightnessLog("step " + delta
+                + ": monitor " + (done ? "changed" : "did not change")
+                + (AlwaysSoftDim ? " (always dim picture)" : ""));
+            if (done) return;
+
+            if (SoftDim != null) SoftDim(delta);
+            if (!told && NoBrightness != null)
+            {
+                told = true;
+                NoBrightness();
+            }
+        }
+
         // With HDR on, Windows' "SDR content brightness" decides how bright normal
         // content looks. Reading it is documented; setting it uses the same undocumented
         // call as other brightness tools.
         static byte[] Packet(int type, int size, byte[] path)
         {
-            byte[] p = new byte[size];
-            BitConverter.GetBytes(type).CopyTo(p, 0);
-            BitConverter.GetBytes(size).CopyTo(p, 4);
-            Array.Copy(path, 20, p, 8, 12); // target adapter LUID + target id
-            return p;
+            byte[] packet = new byte[size];
+            BitConverter.GetBytes(type).CopyTo(packet, 0);
+            BitConverter.GetBytes(size).CopyTo(packet, 4);
+            Array.Copy(path, 20, packet, 8, 12); // target adapter LUID + target id
+
+            return packet;
         }
 
         static bool SdrBrightness(int delta)
@@ -567,63 +674,94 @@ namespace MagicBridge
             bool ok = false;
             try
             {
-                uint np, nm;
-                if (GetDisplayConfigBufferSizes(2, out np, out nm) != 0) return false;
-                byte[] paths = new byte[np * 72], modes = new byte[nm * 64];
-                if (QueryDisplayConfig(2, ref np, paths, ref nm, modes, IntPtr.Zero) != 0)
-                    return false;
-                for (int i = 0; i < np; i++)
+                uint pathCount;
+                uint modeCount;
+                int sized = GetDisplayConfigBufferSizes(2, out pathCount, out modeCount);
+                if (sized != 0) return false;
+
+                byte[] paths = new byte[pathCount * 72];
+                byte[] modes = new byte[modeCount * 64];
+                int queried = QueryDisplayConfig(
+                    2,
+                    ref pathCount,
+                    paths,
+                    ref modeCount,
+                    modes,
+                    IntPtr.Zero);
+                if (queried != 0) return false;
+
+                for (int i = 0; i < pathCount; i++)
                 {
                     byte[] path = new byte[72];
                     Array.Copy(paths, i * 72, path, 0, 72);
-                    byte[] color = Packet(9, 32, path); // advanced color info
-                    // HDR off here
-                    if (DisplayConfigGetDeviceInfo(color) != 0
-                        || (BitConverter.ToUInt32(color, 20) & 2) == 0)
-                        continue;
-                    byte[] get = Packet(11, 24, path); // SDR white level
-                    if (DisplayConfigGetDeviceInfo(get) != 0) continue;
-                    // 1000 = 80 nits; Windows' slider spans 1000-6000
-                    uint cur = BitConverter.ToUInt32(get, 20);
-                    uint want = (uint)Math.Max(1000, Math.Min(6000, cur + delta * 25));
-                    if (want == cur) continue; // at Windows' limit
-                    byte[] set = Packet(unchecked((int)0xFFFFFFEE), 28, path);
-                    BitConverter.GetBytes(want).CopyTo(set, 20);
-                    set[24] = 1;
-                    int r = DisplayConfigSetDeviceInfo(set);
-                    DisplayConfigGetDeviceInfo(get);
-                    uint now = BitConverter.ToUInt32(get, 20);
-                    BLog("HDR SDR brightness: " + cur + " -> " + want
-                        + ", result " + r + ", reads " + now);
-                    if (r == 0 && now != cur) ok = true;
+                    if (SdrStep(path, delta)) ok = true;
                 }
             }
-            catch (Exception e)
+            catch (Exception error)
             {
-                BLog("HDR SDR brightness: " + e.Message);
+                BrightnessLog("HDR SDR brightness: " + error.Message);
             }
+
             return ok;
+        }
+
+        // One display path: true when HDR is on there and the SDR level really changed.
+        static bool SdrStep(byte[] path, int delta)
+        {
+            byte[] color = Packet(9, 32, path); // advanced color info
+            // HDR off here
+            bool hdr = DisplayConfigGetDeviceInfo(color) == 0
+                && (BitConverter.ToUInt32(color, 20) & 2) != 0;
+            if (!hdr) return false;
+
+            byte[] get = Packet(11, 24, path); // SDR white level
+            if (DisplayConfigGetDeviceInfo(get) != 0) return false;
+
+            // 1000 = 80 nits; Windows' slider spans 1000-6000
+            uint current = BitConverter.ToUInt32(get, 20);
+            uint want = (uint)Math.Max(1000, Math.Min(6000, current + delta * 25));
+            if (want == current) return false; // at Windows' limit
+
+            byte[] set = Packet(unchecked((int)0xFFFFFFEE), 28, path);
+            BitConverter.GetBytes(want).CopyTo(set, 20);
+            set[24] = 1;
+            int result = DisplayConfigSetDeviceInfo(set);
+            DisplayConfigGetDeviceInfo(get);
+            uint now = BitConverter.ToUInt32(get, 20);
+            BrightnessLog("HDR SDR brightness: " + current + " -> " + want
+                + ", result " + result + ", reads " + now);
+
+            return result == 0 && now != current;
         }
 
         static bool Panel(int delta)
         {
             try
             {
-                int cur = PanelLevel();
-                if (cur < 0) return false;
-                int want = Math.Max(0, Math.Min(100, cur + delta));
-                if (want == cur) return false; // at the limit: let the next method try
-                using (ManagementObjectSearcher s = new ManagementObjectSearcher(
-                    "root\\WMI", "SELECT * FROM WmiMonitorBrightnessMethods"))
+                int current = PanelLevel();
+                if (current < 0) return false;
+
+                int want = Math.Max(0, Math.Min(100, current + delta));
+                if (want == current) return false; // at the limit: let the next method try
+
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                    "root\\WMI",
+                    "SELECT * FROM WmiMonitorBrightnessMethods"))
                 {
-                    foreach (ManagementObject m in s.Get())
-                        m.InvokeMethod(
-                            "WmiSetBrightness", new object[] { (uint)1, (byte)want });
+                    foreach (ManagementObject monitor in searcher.Get())
+                    {
+                        monitor.InvokeMethod(
+                            "WmiSetBrightness",
+                            new object[] { (uint)1, (byte)want });
+                    }
                 }
+
                 Thread.Sleep(80);
                 int now = PanelLevel();
-                BLog("built-in brightness: " + cur + " -> " + want + ", reads " + now);
-                return now != cur;
+                BrightnessLog("built-in brightness: " + current + " -> " + want
+                    + ", reads " + now);
+
+                return now != current;
             }
             catch (Exception)
             {
@@ -633,14 +771,16 @@ namespace MagicBridge
 
         static int PanelLevel()
         {
-            int cur = -1;
-            using (ManagementObjectSearcher s = new ManagementObjectSearcher(
-                "root\\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
+            int current = -1;
+            using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                "root\\WMI",
+                "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
             {
-                foreach (ManagementObject m in s.Get())
-                    cur = Convert.ToInt32(m["CurrentBrightness"]);
+                foreach (ManagementObject monitor in searcher.Get())
+                    current = Convert.ToInt32(monitor["CurrentBrightness"]);
             }
-            return cur;
+
+            return current;
         }
 
         static bool External(int delta)
@@ -648,61 +788,104 @@ namespace MagicBridge
             bool ok = false;
             try
             {
-                MonitorProc each = delegate(IntPtr mon, IntPtr dc, IntPtr rc, IntPtr data)
+                MonitorProc each = delegate(IntPtr screen, IntPtr dc, IntPtr rect, IntPtr data)
                 {
-                    uint n;
-                    if (!GetNumberOfPhysicalMonitorsFromHMONITOR(mon, out n) || n == 0)
-                        return true;
-                    PHYSICAL_MONITOR[] a = new PHYSICAL_MONITOR[n];
-                    if (!GetPhysicalMonitorsFromHMONITOR(mon, n, a)) return true;
-                    foreach (PHYSICAL_MONITOR p in a)
+                    uint count;
+                    bool counted = GetNumberOfPhysicalMonitorsFromHMONITOR(screen, out count);
+                    if (!counted || count == 0) return true;
+
+                    PHYSICAL_MONITOR[] monitors = new PHYSICAL_MONITOR[count];
+                    if (!GetPhysicalMonitorsFromHMONITOR(screen, count, monitors)) return true;
+
+                    foreach (PHYSICAL_MONITOR monitor in monitors)
                     {
-                        uint min, cur, max;
-                        // Counts only if reading the value back shows the monitor really
-                        // changed it.
-                        if (GetMonitorBrightness(p.h, out min, out cur, out max) && max > min)
-                        {
-                            uint want = (uint)Math.Max(
-                                min, Math.Min(max, cur + (long)delta * (max - min) / 100));
-                            uint now, rmin, rmax;
-                            bool set = want != cur && SetMonitorBrightness(p.h, want);
-                            Thread.Sleep(60);
-                            bool back = GetMonitorBrightness(p.h, out rmin, out now, out rmax);
-                            BLog("monitor " + p.desc + ": " + cur + " -> " + want
-                                + ", set " + set
-                                + ", reads " + (back ? now.ToString() : "?"));
-                            if (set && back && now != cur) ok = true;
-                        }
-                        // Many monitors take the raw brightness command (VCP 0x10) even
-                        // when the call above fails.
-                        else if (GetVCPFeatureAndVCPFeatureReply(
-                                p.h, 0x10, IntPtr.Zero, out cur, out max)
-                            && max > 0)
-                        {
-                            uint want = (uint)Math.Max(
-                                0, Math.Min(max, cur + (long)delta * max / 100));
-                            uint now, b;
-                            bool set = want != cur && SetVCPFeature(p.h, 0x10, want);
-                            Thread.Sleep(60);
-                            bool back = GetVCPFeatureAndVCPFeatureReply(
-                                p.h, 0x10, IntPtr.Zero, out now, out b);
-                            BLog("monitor (raw) " + p.desc + ": " + cur + " -> " + want
-                                + ", set " + set
-                                + ", reads " + (back ? now.ToString() : "?"));
-                            if (set && back && now != cur) ok = true;
-                        }
-                        else
-                        {
-                            BLog("monitor " + p.desc + ": doesn't answer brightness requests");
-                        }
-                        DestroyPhysicalMonitor(p.h);
+                        if (MonitorStep(monitor, delta)) ok = true;
+                        DestroyPhysicalMonitor(monitor.handle);
                     }
+
                     return true;
                 };
+
                 EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, each, IntPtr.Zero);
             }
             catch (Exception) { }
+
             return ok;
+        }
+
+        // Counts only if reading the value back shows the monitor really changed it.
+        static bool MonitorStep(PHYSICAL_MONITOR monitor, int delta)
+        {
+            uint min;
+            uint current;
+            uint max;
+            bool ddc = GetMonitorBrightness(monitor.handle, out min, out current, out max)
+                && max > min;
+            if (ddc) return DdcStep(monitor, delta, min, current, max);
+
+            // Many monitors take the raw brightness command (VCP 0x10) even when the call
+            // above fails.
+            bool raw = GetVCPFeatureAndVCPFeatureReply(
+                    monitor.handle,
+                    0x10,
+                    IntPtr.Zero,
+                    out current,
+                    out max)
+                && max > 0;
+            if (raw) return RawStep(monitor, delta, current, max);
+
+            BrightnessLog("monitor " + monitor.description
+                + ": doesn't answer brightness requests");
+
+            return false;
+        }
+
+        static bool DdcStep(
+            PHYSICAL_MONITOR monitor,
+            int delta,
+            uint min,
+            uint current,
+            uint max)
+        {
+            uint want = (uint)Math.Max(
+                min,
+                Math.Min(max, current + (long)delta * (max - min) / 100));
+            uint now;
+            uint readMin;
+            uint readMax;
+            bool set = want != current && SetMonitorBrightness(monitor.handle, want);
+            Thread.Sleep(60);
+            bool back = GetMonitorBrightness(
+                monitor.handle,
+                out readMin,
+                out now,
+                out readMax);
+            BrightnessLog("monitor " + monitor.description + ": " + current + " -> " + want
+                + ", set " + set
+                + ", reads " + (back ? now.ToString() : "?"));
+
+            return set && back && now != current;
+        }
+
+        static bool RawStep(PHYSICAL_MONITOR monitor, int delta, uint current, uint max)
+        {
+            uint want = (uint)Math.Max(0, Math.Min(max, current + (long)delta * max / 100));
+            uint now;
+            uint readMax;
+            bool set = want != current && SetVCPFeature(monitor.handle, 0x10, want);
+            Thread.Sleep(60);
+            bool back = GetVCPFeatureAndVCPFeatureReply(
+                monitor.handle,
+                0x10,
+                IntPtr.Zero,
+                out now,
+                out readMax);
+            BrightnessLog("monitor (raw) " + monitor.description
+                + ": " + current + " -> " + want
+                + ", set " + set
+                + ", reads " + (back ? now.ToString() : "?"));
+
+            return set && back && now != current;
         }
     }
 }

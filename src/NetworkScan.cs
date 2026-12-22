@@ -14,64 +14,75 @@ namespace MagicBridge
         public static string[] Run()
         {
             List<string> open = new List<string>();
-            List<Socket> socks = new List<Socket>();
+            List<Socket> sockets = new List<Socket>();
             try
             {
-                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                NetworkInterface[] networks = NetworkInterface.GetAllNetworkInterfaces();
+                foreach (NetworkInterface network in networks)
                 {
-                    if (ni.OperationalStatus != OperationalStatus.Up
-                        || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                        continue;
+                    bool usable = network.OperationalStatus == OperationalStatus.Up
+                        && network.NetworkInterfaceType != NetworkInterfaceType.Loopback;
+                    if (!usable) continue;
+
                     UnicastIPAddressInformationCollection addresses =
-                        ni.GetIPProperties().UnicastAddresses;
-                    foreach (UnicastIPAddressInformation u in addresses)
+                        network.GetIPProperties().UnicastAddresses;
+                    foreach (UnicastIPAddressInformation address in addresses)
                     {
-                        if (u.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                        byte[] b = u.Address.GetAddressBytes();
-                        if (b[0] == 169 && b[1] == 254) continue;
-                        for (int i = 1; i < 255; i++)
-                        {
-                            if (i == b[3]) continue;
-                            IPAddress ip =
-                                new IPAddress(new byte[] { b[0], b[1], b[2], (byte)i });
-                            Socket s = new Socket(
-                                AddressFamily.InterNetwork,
-                                SocketType.Stream,
-                                ProtocolType.Tcp);
-                            socks.Add(s);
-                            try
-                            {
-                                s.BeginConnect(
-                                    new IPEndPoint(ip, Link.Port),
-                                    delegate(IAsyncResult ar)
-                                    {
-                                        try
-                                        {
-                                            ((Socket)ar.AsyncState).EndConnect(ar);
-                                            lock (open) open.Add(ip.ToString());
-                                        }
-                                        catch (Exception) { }
-                                    },
-                                    s);
-                            }
-                            catch (Exception) { }
-                        }
+                        AddressFamily family = address.Address.AddressFamily;
+                        if (family != AddressFamily.InterNetwork) continue;
+                        byte[] own = address.Address.GetAddressBytes();
+                        if (own[0] == 169 && own[1] == 254) continue;
+                        ProbeNeighbours(own, sockets, open);
                     }
                 }
+
                 Thread.Sleep(1500);
             }
             finally
             {
-                foreach (Socket s in socks)
+                foreach (Socket socket in sockets)
                 {
                     try
                     {
-                        s.Close();
+                        socket.Close();
                     }
                     catch (Exception) { }
                 }
             }
+
             lock (open) return open.ToArray();
+        }
+
+        // Starts a connection to every other address of the /24 network; those that
+        // answer are added to open.
+        static void ProbeNeighbours(byte[] own, List<Socket> sockets, List<string> open)
+        {
+            for (int i = 1; i < 255; i++)
+            {
+                if (i == own[3]) continue;
+                IPAddress ip = new IPAddress(new byte[] { own[0], own[1], own[2], (byte)i });
+                Socket socket = new Socket(
+                    AddressFamily.InterNetwork,
+                    SocketType.Stream,
+                    ProtocolType.Tcp);
+                sockets.Add(socket);
+                try
+                {
+                    socket.BeginConnect(
+                        new IPEndPoint(ip, Link.Port),
+                        delegate(IAsyncResult result)
+                        {
+                            try
+                            {
+                                ((Socket)result.AsyncState).EndConnect(result);
+                                lock (open) open.Add(ip.ToString());
+                            }
+                            catch (Exception) { }
+                        },
+                        socket);
+                }
+                catch (Exception) { }
+            }
         }
     }
 }

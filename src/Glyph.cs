@@ -7,11 +7,11 @@ namespace MagicBridge
 {
     static class Glyph
     {
-        // Draws into a square of side s; y grows downwards here.
-        public static void Draw(Graphics g, float s, Color c)
+        // Draws into a square of the given side; y grows downwards here.
+        public static void Draw(Graphics graphics, float side, Color color)
         {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (Pen p = new Pen(c, s * 0.085f)
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (Pen pen = new Pen(color, side * 0.085f)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
@@ -19,26 +19,38 @@ namespace MagicBridge
             })
             {
                 foreach (float x in new float[] { 0.08f, 0.58f })
-                    g.DrawPath(p, Rounded(s * x, s * 0.52f, s * 0.34f, s * 0.26f, s * 0.05f));
-                g.DrawBezier(
-                    p,
-                    s * 0.25f, s * 0.44f,
-                    s * 0.35f, s * 0.14f,
-                    s * 0.65f, s * 0.14f,
-                    s * 0.75f, s * 0.44f);
+                {
+                    GraphicsPath screen = Rounded(
+                        side * x,
+                        side * 0.52f,
+                        side * 0.34f,
+                        side * 0.26f,
+                        side * 0.05f);
+                    graphics.DrawPath(pen, screen);
+                }
+
+                graphics.DrawBezier(
+                    pen,
+                    side * 0.25f, side * 0.44f,
+                    side * 0.35f, side * 0.14f,
+                    side * 0.65f, side * 0.14f,
+                    side * 0.75f, side * 0.44f);
             }
         }
 
-        static GraphicsPath Rounded(float x, float y, float w, float h, float r)
+        static GraphicsPath Rounded(float x, float y, float width, float height, float radius)
         {
-            GraphicsPath p = new GraphicsPath();
-            float d = r * 2;
-            p.AddArc(x, y, d, d, 180, 90);
-            p.AddArc(x + w - d, y, d, d, 270, 90);
-            p.AddArc(x + w - d, y + h - d, d, d, 0, 90);
-            p.AddArc(x, y + h - d, d, d, 90, 90);
-            p.CloseFigure();
-            return p;
+            GraphicsPath path = new GraphicsPath();
+            float diameter = radius * 2;
+            float right = x + width - diameter;
+            float bottom = y + height - diameter;
+            path.AddArc(x, y, diameter, diameter, 180, 90);
+            path.AddArc(right, y, diameter, diameter, 270, 90);
+            path.AddArc(right, bottom, diameter, diameter, 0, 90);
+            path.AddArc(x, bottom, diameter, diameter, 90, 90);
+            path.CloseFigure();
+
+            return path;
         }
     }
 }

@@ -5,7 +5,8 @@ using System.Threading;
 
 static class Check
 {
-    static int bad, good;
+    static int bad;
+    static int good;
 
     public static void Is(string what, bool ok)
     {
@@ -28,30 +29,34 @@ static class Check
         Is(what + "\n        got  " + got + "\n        want " + want, Equals(got, want));
     }
 
-    public static string Error(Action a)
+    public static string Error(Action action)
     {
         try
         {
-            a();
+            action();
             return "";
         }
-        catch (Exception e)
+        catch (Exception error)
         {
-            return e.Message;
+            return error.Message;
         }
     }
 
-    public static bool Soon(Func<bool> f)
+    // Waits up to 10 s for the condition.
+    public static bool Soon(Func<bool> condition)
     {
         for (int i = 0; i < 400; i++)
         {
-            if (f()) return true;
+            if (condition()) return true;
             Thread.Sleep(25);
         }
+
         return false;
     }
 
-    static int Main(string[] a)
+    // args: the Mac test server's data folder, its port and its log, for the connection
+    // tests; without them only the logic is tested.
+    static int Main(string[] args)
     {
         string dir = Path.Combine(Path.GetTempPath(), "mb-" + Guid.NewGuid());
         Directory.CreateDirectory(dir);
@@ -65,20 +70,22 @@ static class Check
             PairingTests.Run();
             ReleaseTests.Run();
             HotkeyTests.Run();
-            if (a.Length == 3)
+            if (args.Length == 3)
             {
-                LinkTests.Run(a[0], int.Parse(a[1]), a[2]);
-                SwitcherTests.Run(a[0], int.Parse(a[1]));
+                LinkTests.Run(args[0], int.Parse(args[1]), args[2]);
+                SwitcherTests.Run(args[0], int.Parse(args[1]));
             }
         }
-        catch (Exception e)
+        catch (Exception error)
         {
             bad++;
-            Console.WriteLine("FAIL  " + e);
+            Console.WriteLine("FAIL  " + error);
         }
+
         Directory.Delete(dir, true);
         Console.WriteLine("Windows code: " + good + " checks passed, " + bad + " failed");
         Console.Out.Flush();
+
         return bad == 0 ? 0 : 1;
     }
 }

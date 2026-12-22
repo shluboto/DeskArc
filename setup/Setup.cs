@@ -22,83 +22,66 @@ using MagicBridge;
 
 static class Setup
 {
-    // Old: the name this app had before
-    const string Version = "2.9.9", App = "MagicBridge", Old = "KeyBridge";
-    const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-        Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
+    const string Version = "2.9.9";
+    const string App = "MagicBridge";
+    const string Old = "KeyBridge"; // the name this app had before
+    const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const string Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
     static readonly string Local =
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    static readonly string Dest = Path.Combine(Local, "Programs\\" + App),
-        Self = Application.ExecutablePath;
+    static readonly string Dest = Path.Combine(Local, "Programs\\" + App);
+    static readonly string Self = Application.ExecutablePath;
     static readonly string Shortcut = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.Programs), App + ".lnk");
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+        App + ".lnk");
     static readonly string Exe = Path.Combine(Dest, App + ".exe");
-    const int RestartNeeded = 10, Failed = 1, NoDriver = 11;
-    static bool installed, removed, startWithWindows = true;
+    const int RestartNeeded = 10;
+    const int Failed = 1;
+    const int NoDriver = 11;
+    static bool installed;
+    static bool removed;
+    static bool startWithWindows = true;
     static int driverCode;
 
     [STAThread]
     static int Main(string[] args)
     {
-        string a = args.Length > 0 ? args[0] : "";
+        string command = args.Length > 0 ? args[0] : "";
         try
         {
-            if (a == "/driver")
-                return ScrollDriver.Install(Self, args.Length > 1 ? args[1] : null)
-                    ? RestartNeeded
-                    : 0;
-            if (a == "/driver-remove")
-            {
-                ScrollDriver.Remove();
-                // the uninstall copy: gone with the restart (needs admin rights, so it is done
-                // here)
-                string dir = Path.GetDirectoryName(Self);
-                if (Path.GetFileName(dir).StartsWith("MagicBridge-")
-                    && dir.StartsWith(
-                        Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
-                {
-                    // 4: MOVEFILE_DELAY_UNTIL_REBOOT
-                    MoveFileEx(Self, null, 4);
-                    MoveFileEx(dir, null, 4);
-                }
-                return 0;
-            }
-            if (a == "/repair")
-            {
-                ScrollDriver.Repair();
-                return 0;
-            }
+            int? adminCode = AdminPart(command, args);
+            if (adminCode.HasValue) return adminCode.Value;
         }
-        catch (Exception e)
+        catch (Exception error)
         {
             MessageBox.Show(
-                "The scroll driver: " + e.Message,
+                "The scroll driver: " + error.Message,
                 "MagicBridge",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return Failed;
         }
+
         Application.EnableVisualStyles();
-        if (Array.IndexOf(args, "/quiet") >= 0) return Quiet(a == "/uninstall");
-        if (a == "/uninstall" && Self.StartsWith(Dest, StringComparison.OrdinalIgnoreCase))
+        if (Array.IndexOf(args, "/quiet") >= 0) return Quiet(command == "/uninstall");
+
+        bool uninstall = command == "/uninstall";
+        if (uninstall && Self.StartsWith(Dest, StringComparison.OrdinalIgnoreCase))
         {
-            // A running program can't delete its own folder. The copy goes in a new folder of
-            // its own, removed at the next restart.
-            string dir = Path.Combine(
-                Path.GetTempPath(), "MagicBridge-" + Guid.NewGuid().ToString("N"));
-            string copy = Path.Combine(dir, "MagicBridge-Uninstall.exe");
-            Directory.CreateDirectory(dir);
-            File.Copy(Self, copy, true);
-            Process.Start(copy, "/uninstall");
+            UninstallFromCopy();
             return 0;
         }
-        if (a == "/uninstall")
+
+        if (uninstall)
+        {
             Show(
                 "Uninstall",
                 "This removes MagicBridge, its settings and the Magic Mouse scroll driver."
                     + "\n\nWindows asks once for permission.",
                 Uninstall);
+        }
         else
+        {
             Show(
                 "Install",
                 "Use your Apple keyboard and Magic Mouse on Windows, "
@@ -107,7 +90,64 @@ static class Setup
                     + "to set up scrolling for the Magic Mouse. "
                     + "An earlier version is replaced and your settings stay.",
                 Install);
+        }
+
         return 0;
+    }
+
+    // The parts that run with admin rights. Null when the command is none of them.
+    static int? AdminPart(string command, string[] args)
+    {
+        if (command == "/driver")
+        {
+            string file = args.Length > 1 ? args[1] : null;
+
+            return ScrollDriver.Install(Self, file) ? RestartNeeded : 0;
+        }
+
+        if (command == "/driver-remove")
+        {
+            ScrollDriver.Remove();
+            DeleteUninstallCopy();
+            return 0;
+        }
+
+        if (command == "/repair")
+        {
+            ScrollDriver.Repair();
+            return 0;
+        }
+
+        return null;
+    }
+
+    // The uninstall copy: gone with the restart (needs admin rights, so it is done here).
+    static void DeleteUninstallCopy()
+    {
+        string dir = Path.GetDirectoryName(Self);
+        bool isCopy = Path.GetFileName(dir).StartsWith("MagicBridge-")
+            && dir.StartsWith(
+                Path.GetTempPath().TrimEnd('\\'),
+                StringComparison.OrdinalIgnoreCase);
+        if (!isCopy) return;
+
+        // 4: MOVEFILE_DELAY_UNTIL_REBOOT
+        MoveFileEx(Self, null, 4);
+        MoveFileEx(dir, null, 4);
+    }
+
+    // A running program can't delete its own folder. The copy goes in a new folder of its
+    // own, removed at the next restart.
+    static void UninstallFromCopy()
+    {
+        string dir = Path.Combine(
+            Path.GetTempPath(),
+            "MagicBridge-" + Guid.NewGuid().ToString("N"));
+        string copy = Path.Combine(dir, "MagicBridge-Uninstall.exe");
+        Directory.CreateDirectory(dir);
+        File.Copy(Self, copy, true);
+
+        Process.Start(copy, "/uninstall");
     }
 
     static int Quiet(bool remove)
@@ -119,12 +159,14 @@ static class Setup
                 Uninstall(delegate { });
                 return removed ? 0 : Failed;
             }
+
             Install(delegate { }, false);
             StartWithWindows(startWithWindows);
             Process.Start(Exe);
+
             return driverCode == NoDriver ? 0 : driverCode;
         }
-        catch (Exception e)
+        catch (Exception error)
         {
             // the update stopped the app: don't leave the PC without it
             if (!remove)
@@ -135,8 +177,9 @@ static class Setup
                 }
                 catch (Exception) { }
             }
+
             MessageBox.Show(
-                "MagicBridge was not installed: " + e.Message,
+                "MagicBridge was not installed: " + error.Message,
                 "MagicBridge",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
@@ -146,51 +189,56 @@ static class Setup
 
     static void Show(string verb, string text, Func<Action<string>, string> work)
     {
-        Form f = new Form();
-        f.Text = App + " " + Version + " Setup";
-        f.ClientSize = new Size(480, 270);
-        f.StartPosition = FormStartPosition.CenterScreen;
-        f.FormBorderStyle = FormBorderStyle.FixedDialog;
-        f.MaximizeBox = f.MinimizeBox = false;
-        f.Font = new Font("Segoe UI", 9.75f);
-        f.BackColor = Color.White;
+        Form window = new Form();
+        window.Text = App + " " + Version + " Setup";
+        window.ClientSize = new Size(480, 270);
+        window.StartPosition = FormStartPosition.CenterScreen;
+        window.FormBorderStyle = FormBorderStyle.FixedDialog;
+        window.MaximizeBox = false;
+        window.MinimizeBox = false;
+        window.Font = new Font("Segoe UI", 9.75f);
+        window.BackColor = Color.White;
         try
         {
-            f.Icon = Icon.ExtractAssociatedIcon(Self);
+            window.Icon = Icon.ExtractAssociatedIcon(Self);
         }
         catch (Exception) { }
 
-        Label h = new Label();
-        h.Text = App;
-        h.Font = new Font("Segoe UI", 18);
-        h.SetBounds(22, 16, 436, 40);
-        Label t = new Label();
-        t.Text = text;
-        t.Location = new Point(24, 62);
-        t.MaximumSize = new Size(432, 0);
-        t.AutoSize = true;
-        Label s = new Label();
-        s.SetBounds(24, 166, 432, 22);
-        s.ForeColor = Color.DimGray;
-        ProgressBar b = new ProgressBar();
-        b.SetBounds(24, 190, 432, 14);
-        b.Style = ProgressBarStyle.Marquee;
-        b.Visible = false;
+        Label heading = new Label();
+        heading.Text = App;
+        heading.Font = new Font("Segoe UI", 18);
+        heading.SetBounds(22, 16, 436, 40);
+        Label message = new Label();
+        message.Text = text;
+        message.Location = new Point(24, 62);
+        message.MaximumSize = new Size(432, 0);
+        message.AutoSize = true;
+        Label step = new Label();
+        step.SetBounds(24, 166, 432, 22);
+        step.ForeColor = Color.DimGray;
+        ProgressBar progress = new ProgressBar();
+        progress.SetBounds(24, 190, 432, 14);
+        progress.Style = ProgressBarStyle.Marquee;
+        progress.Visible = false;
         Button go = new Button();
         go.Text = verb;
         go.SetBounds(252, 222, 98, 32);
         Button no = new Button();
         no.Text = "Cancel";
         no.SetBounds(358, 222, 98, 32);
-        no.Click += delegate { f.Close(); };
+        no.Click += delegate { window.Close(); };
         CheckBox auto = new CheckBox();
         auto.Text = "Start with Windows";
         auto.AutoSize = true;
         auto.Visible = false;
 
         bool busy = false;
-        f.FormClosing += delegate(object o, FormClosingEventArgs e) { e.Cancel = busy; };
-        f.FormClosed += delegate
+        window.FormClosing += delegate(object sender, FormClosingEventArgs args)
+        {
+            args.Cancel = busy;
+        };
+
+        window.FormClosed += delegate
         {
             if (installed)
             {
@@ -198,54 +246,66 @@ static class Setup
                 Process.Start(Exe);
             }
         };
+
         go.Click += delegate
         {
             busy = true;
-            go.Enabled = no.Enabled = false;
-            b.Visible = true;
-            Thread w = new Thread(delegate()
+            go.Enabled = false;
+            no.Enabled = false;
+            progress.Visible = true;
+            Thread worker = new Thread(delegate()
             {
-                string r;
+                string result;
                 try
                 {
-                    r = work(delegate(string m)
+                    result = work(delegate(string now)
                     {
-                        f.Invoke((Action)delegate { s.Text = m; });
+                        window.Invoke((Action)delegate { step.Text = now; });
                     });
                 }
-                catch (Exception e)
+                catch (Exception error)
                 {
-                    r = verb + " didn't finish: " + e.Message;
+                    result = verb + " didn't finish: " + error.Message;
                 }
-                f.Invoke((Action)delegate
+
+                window.Invoke((Action)delegate
                 {
                     busy = false;
-                    b.Visible = go.Visible = false;
-                    s.Text = "";
-                    t.Text = r;
-                    int y = t.Bottom + 18;
-                    auto.Visible = installed;
-                    auto.Checked = startWithWindows;
-                    auto.Location = new Point(24, y + 6);
-                    no.Text = installed ? "Finish" : "Close";
-                    no.Top = y;
-                    no.Enabled = true;
-                    f.ClientSize = new Size(480, y + 48);
-                    f.Location = new Point(
-                        Screen.FromControl(f).WorkingArea.X
-                            + (Screen.FromControl(f).WorkingArea.Width - f.Width) / 2,
-                        Screen.FromControl(f).WorkingArea.Y
-                            + (Screen.FromControl(f).WorkingArea.Height - f.Height) / 2);
-                    no.Focus();
+                    progress.Visible = false;
+                    go.Visible = false;
+                    step.Text = "";
+                    message.Text = result;
+                    ShowLastPage(window, message, auto, no);
                 });
             });
-            w.SetApartmentState(ApartmentState.STA);
-            w.Start();
+
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
         };
-        f.Controls.AddRange(new Control[] { h, t, s, b, auto, go, no });
-        f.AcceptButton = go;
-        f.CancelButton = no;
-        Application.Run(f);
+
+        Control[] controls = { heading, message, step, progress, auto, go, no };
+        window.Controls.AddRange(controls);
+        window.AcceptButton = go;
+        window.CancelButton = no;
+        Application.Run(window);
+    }
+
+    // Fits the window to the result text, with "Start with Windows" after an install.
+    static void ShowLastPage(Form window, Label message, CheckBox auto, Button no)
+    {
+        int y = message.Bottom + 18;
+        auto.Visible = installed;
+        auto.Checked = startWithWindows;
+        auto.Location = new Point(24, y + 6);
+        no.Text = installed ? "Finish" : "Close";
+        no.Top = y;
+        no.Enabled = true;
+        window.ClientSize = new Size(480, y + 48);
+        Rectangle area = Screen.FromControl(window).WorkingArea;
+        window.Location = new Point(
+            area.X + (area.Width - window.Width) / 2,
+            area.Y + (area.Height - window.Height) / 2);
+        no.Focus();
     }
 
     static string Install(Action<string> say) { return Install(say, true); }
@@ -256,97 +316,122 @@ static class Setup
         Stop();
         say("Copying files...");
         Directory.CreateDirectory(Dest);
-        string exe = Exe, setup = Path.Combine(Dest, "MagicBridge-Setup.exe");
+        string exe = Exe;
+        string setup = Path.Combine(Dest, "MagicBridge-Setup.exe");
         Extract(App + ".exe", exe);
         Extract("Help.txt", Path.Combine(Dest, "Help.txt"));
         if (!string.Equals(Self, setup, StringComparison.OrdinalIgnoreCase))
             File.Copy(Self, setup, true);
-        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run))
-        using (RegistryKey before = Registry.CurrentUser.OpenSubKey(Apps + App))
-        {
-            // an update keeps the choice made before
-            startWithWindows = before == null || k.GetValue(App) != null;
-            k.DeleteValue(Old, false);
-        }
-        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Apps + App))
-        {
-            k.SetValue("DisplayName", App);
-            k.SetValue("DisplayVersion", Version);
-            k.SetValue("Publisher", App);
-            k.SetValue("DisplayIcon", exe);
-            k.SetValue("InstallLocation", Dest);
-            k.SetValue("UninstallString", "\"" + setup + "\" /uninstall");
-            k.SetValue("NoModify", 1, RegistryValueKind.DWord);
-            k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
-        }
-        Registry.CurrentUser.DeleteSubKeyTree(Apps + Old, false);
-        DeleteFolder(Path.Combine(Local, Old));
+
+        Register(exe, setup);
         try
         {
             MakeShortcut(exe);
         }
         catch (Exception) { }
 
-        int code = 0;
-        if (!ScrollDriver.Fits)
-        {
-            code = NoDriver;
-        }
-        else if (!ScrollDriver.Current())
-        {
-            string arg = "/driver", copy = null;
-            if (!ScrollDriver.Present && ask)
-            {
-                say("Waiting for the scroll driver...");
-                DriverWindow w = new DriverWindow(Path.GetDirectoryName(Self));
-                w.ShowDialog();
-                if (w.Result == DriverWindow.Choice.Skip) arg = null;
-                if (w.Result == DriverWindow.Choice.File)
-                {
-                    // with admin rights, a network drive may be out of reach
-                    copy = Path.GetTempFileName();
-                    File.Copy(w.Path, copy, true);
-                    arg += " \"" + copy + "\"";
-                }
-            }
-            if (arg != null)
-                say("Setting up scrolling: please allow it in the Windows prompt...");
-            code = arg == null ? Failed : Elevated(setup, arg);
-            if (copy != null) File.Delete(copy);
-        }
+        int code = SetUpDriver(setup, say, ask);
         installed = true;
         driverCode = code;
+
         return NextSteps(code);
+    }
+
+    // The entry in Windows' list of apps; replaces KeyBridge's.
+    static void Register(string exe, string setup)
+    {
+        using (RegistryKey run = Registry.CurrentUser.CreateSubKey(Run))
+        using (RegistryKey before = Registry.CurrentUser.OpenSubKey(Apps + App))
+        {
+            // an update keeps the choice made before
+            startWithWindows = before == null || run.GetValue(App) != null;
+            run.DeleteValue(Old, false);
+        }
+
+        using (RegistryKey entry = Registry.CurrentUser.CreateSubKey(Apps + App))
+        {
+            entry.SetValue("DisplayName", App);
+            entry.SetValue("DisplayVersion", Version);
+            entry.SetValue("Publisher", App);
+            entry.SetValue("DisplayIcon", exe);
+            entry.SetValue("InstallLocation", Dest);
+            entry.SetValue("UninstallString", "\"" + setup + "\" /uninstall");
+            entry.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            entry.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        }
+
+        Registry.CurrentUser.DeleteSubKeyTree(Apps + Old, false);
+        DeleteFolder(Path.Combine(Local, Old));
+    }
+
+    // Sets up the scroll driver with admin rights, unless it is there already. Returns the
+    // driver part's exit code.
+    static int SetUpDriver(string setup, Action<string> say, bool ask)
+    {
+        if (!ScrollDriver.Fits) return NoDriver;
+        if (ScrollDriver.Current()) return 0;
+
+        string arg = "/driver";
+        string copy = null;
+        if (!ScrollDriver.Present && ask)
+        {
+            say("Waiting for the scroll driver...");
+            DriverWindow choice = new DriverWindow(Path.GetDirectoryName(Self));
+            choice.ShowDialog();
+            if (choice.Result == DriverWindow.Choice.Skip) arg = null;
+            if (choice.Result == DriverWindow.Choice.File)
+            {
+                // with admin rights, a network drive may be out of reach
+                copy = Path.GetTempFileName();
+                File.Copy(choice.Path, copy, true);
+                arg += " \"" + copy + "\"";
+            }
+        }
+
+        if (arg != null) say("Setting up scrolling: please allow it in the Windows prompt...");
+        int code = arg == null ? Failed : Elevated(setup, arg);
+        if (copy != null) File.Delete(copy);
+
+        return code;
     }
 
     // The last page: what is left to do.
     static string NextSteps(int driver)
     {
-        List<string> l = new List<string>();
+        List<string> steps = new List<string>();
         if (driver == RestartNeeded)
-            l.Add("Restart the PC once, so that scrolling with the Magic Mouse works.");
+        {
+            steps.Add("Restart the PC once, so that scrolling with the Magic Mouse works.");
+        }
         else if (driver == NoDriver)
-            l.Add("Swiping to scroll needs Apple's driver, which exists only for PCs with an "
-                + "Intel or AMD processor. Hold the right mouse button and move the mouse to "
-                + "scroll.");
+        {
+            steps.Add("Swiping to scroll needs Apple's driver, which exists only for PCs "
+                + "with an Intel or AMD processor. Hold the right mouse button and move the "
+                + "mouse to scroll.");
+        }
         else if (driver != 0)
-            l.Add("Scrolling with the Magic Mouse was not set up. "
+        {
+            steps.Add("Scrolling with the Magic Mouse was not set up. "
                 + "Run this setup again to do it later. "
                 + "Until then, hold the right mouse button and move the mouse to scroll.");
+        }
+
         if (!ConnectedToMac())
         {
-            l.Add("On the Mac: install MagicBridge, open it and leave its Settings window "
+            steps.Add("On the Mac: install MagicBridge, open it and leave its Settings window "
                 + "open.");
-            l.Add("On the PC: click Finish and choose your Mac in the window that opens. "
+            steps.Add("On the PC: click Finish and choose your Mac in the window that opens. "
                 + "If both computers show the same code, click Allow on the Mac.");
         }
-        l.Add("Press F16 to move keyboard and mouse to the other computer, "
+
+        steps.Add("Press F16 to move keyboard and mouse to the other computer, "
             + "then click the mouse once to wake it. Unplug their cables first.");
-        string t = "MagicBridge is installed. What's left to do:\n";
-        for (int i = 0; i < l.Count; i++) t += "\n" + (i + 1) + ".  " + l[i] + "\n";
-        return t + "\nYou find MagicBridge at its icon near the clock: right-click it for the "
-            + "menu and Settings. After moving the devices to this PC, wait about 3 minutes "
-            + "before you restart it.";
+        string text = "MagicBridge is installed. What's left to do:\n";
+        for (int i = 0; i < steps.Count; i++) text += "\n" + (i + 1) + ".  " + steps[i] + "\n";
+
+        return text + "\nYou find MagicBridge at its icon near the clock: right-click it for "
+            + "the menu and Settings. After moving the devices to this PC, wait about 3 "
+            + "minutes before you restart it.";
     }
 
     static bool ConnectedToMac()
@@ -356,6 +441,7 @@ static class Setup
             string settings = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 App + "\\settings.ini");
+
             return File.ReadAllText(settings).Contains("MacKey=");
         }
         catch (Exception)
@@ -366,10 +452,10 @@ static class Setup
 
     static void StartWithWindows(bool on)
     {
-        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run))
+        using (RegistryKey run = Registry.CurrentUser.CreateSubKey(Run))
         {
-            if (on) k.SetValue(App, "\"" + Exe + "\"");
-            else k.DeleteValue(App, false);
+            if (on) run.SetValue(App, "\"" + Exe + "\"");
+            else run.DeleteValue(App, false);
         }
     }
 
@@ -378,49 +464,61 @@ static class Setup
         say("Removing the scroll driver: please allow it in the Windows prompt...");
         if (Elevated(Self, "/driver-remove") != 0)
             return "Windows didn't give permission, so nothing was removed.";
+
         say("Removing MagicBridge...");
         Stop();
-        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Run))
-            k.DeleteValue(App, false);
+        using (RegistryKey run = Registry.CurrentUser.CreateSubKey(Run))
+            run.DeleteValue(App, false);
+
         Registry.CurrentUser.DeleteSubKeyTree(Apps + App, false);
         try
         {
             File.Delete(Shortcut);
         }
         catch (Exception) { }
+
         DeleteFolder(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), App));
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            App));
         DeleteFolder(Dest);
         removed = true;
+
         return "MagicBridge was removed. Restart the PC to finish.";
     }
 
     static void Stop()
     {
-        foreach (string n in new string[] { App, Old })
+        foreach (string name in new string[] { App, Old })
         {
-            foreach (Process p in Process.GetProcessesByName(n))
+            foreach (Process process in Process.GetProcessesByName(name))
             {
                 try
                 {
-                    p.Kill();
-                    p.WaitForExit(3000);
+                    process.Kill();
+                    process.WaitForExit(3000);
                 }
                 catch (Exception) { }
             }
         }
-        try // KeyBridge reached the Mac with ssh.exe, which can outlive it
+
+        StopKeyBridgeSsh();
+    }
+
+    // KeyBridge reached the Mac with ssh.exe, which can outlive it.
+    static void StopKeyBridgeSsh()
+    {
+        try
         {
-            using (System.Management.ManagementObjectSearcher q =
+            using (System.Management.ManagementObjectSearcher query =
                 new System.Management.ManagementObjectSearcher(
                     "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='ssh.exe'"))
             {
-                foreach (System.Management.ManagementObject o in q.Get())
+                foreach (System.Management.ManagementObject process in query.Get())
                 {
-                    if (!("" + o["CommandLine"]).Contains("id_keybridge")) continue;
+                    if (!("" + process["CommandLine"]).Contains("id_keybridge")) continue;
                     try
                     {
-                        Process.GetProcessById(Convert.ToInt32(o["ProcessId"])).Kill();
+                        Process.GetProcessById(Convert.ToInt32(process["ProcessId"])).Kill();
                     }
                     catch (Exception) { }
                 }
@@ -433,15 +531,16 @@ static class Setup
 
     static int Elevated(string exe, string arg)
     {
-        ProcessStartInfo i = new ProcessStartInfo(exe, arg);
-        i.Verb = "runas";
-        i.UseShellExecute = true;
+        ProcessStartInfo start = new ProcessStartInfo(exe, arg);
+        start.Verb = "runas";
+        start.UseShellExecute = true;
         try
         {
-            using (Process p = Process.Start(i))
+            using (Process process = Process.Start(start))
             {
-                p.WaitForExit();
-                return p.ExitCode;
+                process.WaitForExit();
+
+                return process.ExitCode;
             }
         }
         catch (Exception)
@@ -453,30 +552,36 @@ static class Setup
     static void MakeShortcut(string exe)
     {
         object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
-        object l = shell.GetType().InvokeMember(
+        object link = shell.GetType().InvokeMember(
             "CreateShortcut",
             BindingFlags.InvokeMethod,
             null,
             shell,
             new object[] { Shortcut });
-        l.GetType().InvokeMember(
-            "TargetPath", BindingFlags.SetProperty, null, l, new object[] { exe });
-        l.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
+        link.GetType().InvokeMember(
+            "TargetPath",
+            BindingFlags.SetProperty,
+            null,
+            link,
+            new object[] { exe });
+
+        link.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
     }
 
-    static void DeleteFolder(string d)
+    static void DeleteFolder(string dir)
     {
         try
         {
-            if (Directory.Exists(d)) Directory.Delete(d, true);
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
         }
         catch (Exception) { }
     }
 
     static void Extract(string name, string path)
     {
-        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
-        using (FileStream f = File.Create(path))
-            s.CopyTo(f);
+        Assembly setup = Assembly.GetExecutingAssembly();
+        using (Stream resource = setup.GetManifestResourceStream(name))
+        using (FileStream file = File.Create(path))
+            resource.CopyTo(file);
     }
 }

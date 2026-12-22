@@ -21,7 +21,7 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
 - Raise `Level` in `setup/ScrollDriver.cs` when the driver setup or the repair changes. Otherwise updates keep the old copy.
 
 ## Code conventions
-Code is written for reading. Swift lines are checked by SwiftLint (`.swiftlint.yml`, run by `tests/run.sh`); the C# and the
+Code is written for reading. Swift code is checked by SwiftLint (`.swiftlint.yml`, run by `tests/run.sh` and CI); the C# and the
 scripts have no linter here, so these rules are read for.
 - **Names** say what a thing is: `device`, `address`, `pendingAccent`, never `d`, `a`, `k`. Single letters only for a loop index
   or `x`/`y`; abbreviations only where everyone reads them (`id`, `ip`, `ms`, `hmac`, `vk` for a Windows virtual-key code).

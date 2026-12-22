@@ -1,4 +1,5 @@
-// MagicBridge - the PC's part of the diagnosis report.
+// MagicBridge - the PC's part of the diagnosis report. tests/hardware-check.py reads it by
+// pattern: keep its lines as they are.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,13 +11,15 @@ namespace MagicBridge
 {
     static class Report
     {
-        static string Tail(string file, int n)
+        static string Tail(string file, int count)
         {
             try
             {
-                string[] l = File.ReadAllLines(
-                    Path.IsPathRooted(file) ? file : Path.Combine(Config.Dir, file));
-                return string.Join("\n", l, Math.Max(0, l.Length - n), Math.Min(n, l.Length));
+                string path = Path.IsPathRooted(file) ? file : Path.Combine(Config.Dir, file);
+                string[] lines = File.ReadAllLines(path);
+                int start = Math.Max(0, lines.Length - count);
+
+                return string.Join("\n", lines, start, Math.Min(count, lines.Length));
             }
             catch (Exception)
             {
@@ -28,11 +31,11 @@ namespace MagicBridge
         {
             try
             {
-                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(
+                using (RegistryKey key = Registry.LocalMachine.OpenSubKey(
                     "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"))
-                    return k.GetValue("ProductName")
-                        + " " + k.GetValue("DisplayVersion")
-                        + " build " + k.GetValue("CurrentBuild")
+                    return key.GetValue("ProductName")
+                        + " " + key.GetValue("DisplayVersion")
+                        + " build " + key.GetValue("CurrentBuild")
                         + ", " + Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE");
             }
             catch (Exception)
@@ -43,102 +46,140 @@ namespace MagicBridge
 
         static string ScrollDriver()
         {
-            StringBuilder r = new StringBuilder("scroll driver: ");
+            StringBuilder report = new StringBuilder("scroll driver: ");
             try
             {
-                using (RegistryKey s = Registry.LocalMachine.OpenSubKey(
+                using (RegistryKey service = Registry.LocalMachine.OpenSubKey(
                     "SYSTEM\\CurrentControlSet\\Services\\applewirelessmouse"))
-                    r.Append(s == null ? "NOT installed" : "installed");
-                string sys = Path.Combine(
+                    report.Append(service == null ? "NOT installed" : "installed");
+                string driver = Path.Combine(
                     Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows",
                     "System32\\drivers\\applewirelessmouse.sys");
-                r.Append(", file " + (File.Exists(sys) ? "present" : "MISSING"));
-                r.Append(", repair task " + (ScrollTask.Exists() ? "present" : "MISSING"));
-                using (RegistryKey bt = Registry.LocalMachine.OpenSubKey(
+                report.Append(", file " + (File.Exists(driver) ? "present" : "MISSING"));
+                string task = ScrollTask.Exists() ? "present" : "MISSING";
+                report.Append(", repair task " + task);
+                using (RegistryKey bluetooth = Registry.LocalMachine.OpenSubKey(
                     "SYSTEM\\CurrentControlSet\\Enum\\BTHENUM"))
                 {
-                    if (bt != null)
+                    if (bluetooth != null) MouseFilters(bluetooth, report);
+                }
+            }
+            catch (Exception error)
+            {
+                report.Append(" (" + error.Message + ")");
+            }
+
+            return report.ToString();
+        }
+
+        // One line per Magic Mouse entry: whether the scroll filter is set on it.
+        static void MouseFilters(RegistryKey bluetooth, StringBuilder report)
+        {
+            foreach (string device in bluetooth.GetSubKeyNames())
+            {
+                int hid = device.IndexOf("00001124", StringComparison.OrdinalIgnoreCase);
+                bool isMouse = hid >= 0
+                    && Regex.IsMatch(
+                        device,
+                        "PID&(0323|0269|0310|030D)",
+                        RegexOptions.IgnoreCase);
+                if (!isMouse) continue;
+
+                using (RegistryKey deviceKey = bluetooth.OpenSubKey(device))
+                {
+                    foreach (string instance in deviceKey.GetSubKeyNames())
                     {
-                        foreach (string dev in bt.GetSubKeyNames())
+                        try
                         {
-                            if (dev.IndexOf("00001124", StringComparison.OrdinalIgnoreCase) < 0
-                                || !Regex.IsMatch(
-                                    dev, "PID&(0323|0269|0310|030D)", RegexOptions.IgnoreCase))
-                                continue;
-                            using (RegistryKey d = bt.OpenSubKey(dev))
+                            using (RegistryKey instanceKey = deviceKey.OpenSubKey(instance))
                             {
-                                foreach (string inst in d.GetSubKeyNames())
-                                {
-                                    try
-                                    {
-                                        using (RegistryKey i = d.OpenSubKey(inst))
-                                        {
-                                            string[] f = i == null
-                                                ? null
-                                                : i.GetValue("LowerFilters") as string[];
-                                            bool set = f != null
-                                                && Array.IndexOf(f, "applewirelessmouse") >= 0;
-                                            r.Append("\n  mouse " + inst + ": filter "
-                                                + (set ? "set" : "MISSING"));
-                                        }
-                                    }
-                                    catch (Exception) { }
-                                }
+                                string[] filters = instanceKey == null
+                                    ? null
+                                    : instanceKey.GetValue("LowerFilters") as string[];
+                                bool set = filters != null
+                                    && Array.IndexOf(filters, "applewirelessmouse") >= 0;
+                                report.Append("\n  mouse " + instance + ": filter "
+                                    + (set ? "set" : "MISSING"));
                             }
                         }
+                        catch (Exception) { }
                     }
                 }
             }
-            catch (Exception e)
-            {
-                r.Append(" (" + e.Message + ")");
-            }
-            return r.ToString();
         }
 
         // withMac: also ask the Mac for its state (the Mac's own report already has that).
-        public static string Text(Switcher w, bool withMac)
+        public static string Text(Switcher switcher, bool withMac)
         {
-            StringBuilder r = new StringBuilder();
-            string m = w.Mac;
-            r.Append("===== MagicBridge PC " + Switcher.Version
+            StringBuilder report = new StringBuilder();
+            string mac = switcher.Mac;
+            report.Append("===== MagicBridge PC " + Switcher.Version
                 + ", " + DateTime.Now.ToString("s") + "\n");
-            r.Append("Windows: " + Windows() + "\n");
-            try
+            report.Append("Windows: " + Windows() + "\n");
+            AppendSettings(report);
+            report.Append("Mac: " + (mac == "" ? "(not connected)" : mac)
+                + ", listening: " + switcher.Listening
+                + ", busy: " + switcher.Busy + "\n");
+            report.Append("Apple input devices on this PC: " + AppleDevices() + "\n");
+            report.Append(ScrollDriver() + "\n");
+            if (mac != "" && withMac)
             {
-                string[] settings = Array.FindAll(
-                    File.ReadAllLines(Path.Combine(Config.Dir, "settings.ini")),
-                    delegate(string x) { return !x.StartsWith("MacKey"); });
-                r.Append("settings: " + string.Join(" ", settings) + "\n");
+                string status = switcher.Run(mac, "status", 12).Replace("\n", " | ");
+                report.Append("Mac status: " + status + "\n");
             }
-            catch (Exception) { }
-            r.Append("Mac: " + (m == "" ? "(not connected)" : m)
-                + ", listening: " + w.Listening
-                + ", busy: " + w.Busy + "\n");
-            List<string> apple = new List<string>();
-            foreach (RawDevice d in Native.AppleDevices())
-                apple.Add(Native.ShortId(d.Name)
-                    + (d.Type == 0 ? " mouse" : d.Type == 1 ? " keyboard" : " other"));
-            r.Append("Apple input devices on this PC: "
-                + (apple.Count == 0 ? "none" : string.Join(", ", apple.ToArray())) + "\n");
-            r.Append(ScrollDriver() + "\n");
-            if (m != "" && withMac)
-                r.Append("Mac status: " + w.Run(m, "status", 12).Replace("\n", " | ") + "\n");
-            List<ulong> devices = m != "" ? w.Devices(m) : new List<ulong>();
-            // the Mac is off or asleep: the devices it told this PC about
-            if (devices.Count == 0) devices = w.Known;
-            foreach (ulong a in devices)
-                r.Append("  " + Address.Join(new List<ulong> { a })
-                    + " on PC: " + w.Radio.Describe(a) + "\n");
-            if (m != "" && withMac) r.Append("--- Mac log\n" + w.Run(m, "maclog", 12) + "\n");
-            r.Append("--- PC switch.log\n" + Tail("switch.log", 40) + "\n");
+
+            AppendDevices(report, switcher, mac);
+            if (mac != "" && withMac)
+                report.Append("--- Mac log\n" + switcher.Run(mac, "maclog", 12) + "\n");
+
+            report.Append("--- PC switch.log\n" + Tail("switch.log", 40) + "\n");
             string driverLog = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
                 "MagicBridge",
                 "driver.log");
-            r.Append("--- PC driver.log\n" + Tail(driverLog, 20) + "\n");
-            r.Append("--- PC brightness.log\n" + Tail("brightness.log", 8) + "\n");
-            return r.ToString();
+            report.Append("--- PC driver.log\n" + Tail(driverLog, 20) + "\n");
+            report.Append("--- PC brightness.log\n" + Tail("brightness.log", 8) + "\n");
+
+            return report.ToString();
+        }
+
+        // The settings file without the key.
+        static void AppendSettings(StringBuilder report)
+        {
+            try
+            {
+                string[] settings = Array.FindAll(
+                    File.ReadAllLines(Path.Combine(Config.Dir, "settings.ini")),
+                    delegate(string line) { return !line.StartsWith("MacKey"); });
+                report.Append("settings: " + string.Join(" ", settings) + "\n");
+            }
+            catch (Exception) { }
+        }
+
+        static string AppleDevices()
+        {
+            List<string> apple = new List<string>();
+            foreach (RawDevice device in Native.AppleDevices())
+            {
+                string kind = device.Type == 0 ? " mouse"
+                    : device.Type == 1 ? " keyboard"
+                    : " other";
+                apple.Add(Native.ShortId(device.Name) + kind);
+            }
+
+            return apple.Count == 0 ? "none" : string.Join(", ", apple.ToArray());
+        }
+
+        static void AppendDevices(StringBuilder report, Switcher switcher, string mac)
+        {
+            List<ulong> devices = mac != "" ? switcher.Devices(mac) : new List<ulong>();
+            // the Mac is off or asleep: the devices it told this PC about
+            if (devices.Count == 0) devices = switcher.Known;
+            foreach (ulong device in devices)
+            {
+                report.Append("  " + Address.Join(new List<ulong> { device })
+                    + " on PC: " + switcher.Radio.Describe(device) + "\n");
+            }
         }
     }
 }

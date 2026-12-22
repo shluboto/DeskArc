@@ -13,7 +13,10 @@ for arch in arm64 x86_64; do
   xcrun swiftc -O -swift-version 5 -target $arch-apple-macos13.0 -o "$tmp/$arch" mac/*.swift &
   pids+=($!)
 done
-for p in "${pids[@]}"; do wait "$p"; done
+for pid in "${pids[@]}"; do
+  wait "$pid"
+done
+
 lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$app/MacOS/MagicBridge"
 cat mac/Info.plist > "$app/Info.plist"
 cat assets/MagicBridge.icns > "$app/Resources/MagicBridge.icns"

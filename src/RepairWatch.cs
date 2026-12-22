@@ -1,6 +1,7 @@
 // MagicBridge - the scroll repair restarts the mouse, which often stays disconnected until it
 // is clicked.
 using System;
+using System.Globalization;
 
 namespace MagicBridge
 {
@@ -18,24 +19,23 @@ namespace MagicBridge
             Action reconnect,
             Action ask)
         {
-            const int step = 500, dropWithin = 30000, retry = 3000, grace = 3500;
+            const int step = 500;
+            const int dropWithin = 30000;
+            const int retry = 3000;
+            const int grace = 3500;
             const int giveUp = 180000;
-            int t = 0, gone = 0, calls = 0;
+            int elapsed = 0;
+            int gone = 0;
+            int calls = 0;
             bool asked = false;
-            while (t < giveUp)
+            while (elapsed < giveUp)
             {
                 if (switching() || !paired())
                     return "stopped, the mouse is moving to the other computer";
                 if (connected())
                 {
-                    if (gone > 0)
-                        return "mouse reconnected after "
-                            + (gone / 1000.0).ToString(
-                                System.Globalization.CultureInfo.InvariantCulture)
-                            + " s"
-                            + (calls > 0 ? ", called back " + calls + "x" : "")
-                            + (asked ? ", asked for a click" : "");
-                    if (t >= dropWithin) return "mouse stayed connected";
+                    if (gone > 0) return Reconnected(gone, calls, asked);
+                    if (elapsed >= dropWithin) return "mouse stayed connected";
                 }
                 else
                 {
@@ -45,16 +45,28 @@ namespace MagicBridge
                         calls++;
                         reconnect();
                     }
+
                     if (gone > grace && !asked)
                     {
                         asked = true;
                         ask();
                     }
                 }
+
                 wait(step);
-                t += step;
+                elapsed += step;
             }
+
             return "mouse not back after " + gone / 1000 + " s";
+        }
+
+        static string Reconnected(int gone, int calls, bool asked)
+        {
+            string seconds = (gone / 1000.0).ToString(CultureInfo.InvariantCulture);
+
+            return "mouse reconnected after " + seconds + " s"
+                + (calls > 0 ? ", called back " + calls + "x" : "")
+                + (asked ? ", asked for a click" : "");
         }
     }
 }

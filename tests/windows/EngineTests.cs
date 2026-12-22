@@ -6,53 +6,69 @@ using System.Linq;
 using System.Reflection;
 using MagicBridge;
 
+// T(keys, want, ...) is one check; it reads as a table, so it keeps its short name.
 static class EngineTests
 {
-    static readonly Dictionary<string, int> ids =
-        typeof(VK).GetFields().ToDictionary(f => f.Name, f => (int)f.GetValue(null));
+    static readonly Dictionary<string, int> ids = typeof(VK)
+        .GetFields()
+        .ToDictionary(field => field.Name, field => (int)field.GetValue(null));
 
-    static string Name(int v)
+    static string Name(int vk)
     {
-        foreach (var p in ids) if (p.Value == v) return p.Key;
-        return v >= 0x60 && v <= 0x69 ? "Num" + (v - 0x60)
-            : v == 0x6E ? "Num."
-            : v > VK.F1 && v < VK.F12 ? "F" + (v - VK.F1 + 1)
-            : ((char)v).ToString();
+        foreach (var pair in ids) if (pair.Value == vk) return pair.Key;
+
+        return vk >= 0x60 && vk <= 0x69 ? "Num" + (vk - 0x60)
+            : vk == 0x6E ? "Num."
+            : vk > VK.F1 && vk < VK.F12 ? "F" + (vk - VK.F1 + 1)
+            : ((char)vk).ToString();
     }
 
-    static int Id(string n)
+    static int Id(string name)
     {
-        int v;
-        return ids.TryGetValue(n, out v) ? v
-            : n[0] == 'F' && n.Length > 1 ? VK.F1 + int.Parse(n.Substring(1)) - 1
-            : n[0];
+        int vk;
+
+        return ids.TryGetValue(name, out vk) ? vk
+            : name[0] == 'F' && name.Length > 1 ? VK.F1 + int.Parse(name.Substring(1)) - 1
+            : name[0];
     }
 
-    static string Text(List<Out> o)
+    static string Text(List<Out> output)
     {
-        return string.Join(" ", o
-            .Select(x => x.Kind == OutKind.Action ? x.Action.ToString()
-                : x.Kind == OutKind.Char ? (x.Down ? "'" + x.Ch + "'" : null)
-                : (x.Down ? "+" : "-") + Name(x.Vk))
-            .Where(x => x != null)
-            .ToArray());
+        var words = output
+            .Select(item => Word(item))
+            .Where(word => word != null)
+            .ToArray();
+
+        return string.Join(" ", words);
+    }
+
+    // One output event as the checks write it; null for a character's key-up.
+    static string Word(Out item)
+    {
+        if (item.Kind == OutKind.Action) return item.Action.ToString();
+        if (item.Kind == OutKind.Char) return item.Down ? "'" + item.Character + "'" : null;
+
+        return (item.Down ? "+" : "-") + Name(item.Vk);
     }
 
     // Plays "+LWin +C" and returns the answer to the last key. "@52" gives a key's scan code,
     // "e" marks it as extended.
-    static string Play(Engine e, string keys)
+    static string Play(Engine engine, string keys)
     {
         string last = "";
-        foreach (string k in keys.Split(' '))
+        foreach (string key in keys.Split(' '))
         {
-            string[] p = k.Substring(1).Split('@');
-            e.Extended = p.Length > 1 && p[1].EndsWith("e");
-            int scan = p.Length > 1 ? Convert.ToInt32(p[1].TrimEnd('e'), 16) : 0;
-            List<Out> o = new List<Out>();
-            bool block = e.Process(Id(p[0]), scan, k[0] == '+', o);
-            string t = Text(o);
-            last = block ? t == "" ? "block" : t : t == "" ? "pass" : "pass " + t;
+            string[] parts = key.Substring(1).Split('@');
+            engine.Extended = parts.Length > 1 && parts[1].EndsWith("e");
+            int scan = parts.Length > 1 ? Convert.ToInt32(parts[1].TrimEnd('e'), 16) : 0;
+            List<Out> output = new List<Out>();
+            bool block = engine.Process(Id(parts[0]), scan, key[0] == '+', output);
+            string text = Text(output);
+            last = block
+                ? (text == "" ? "block" : text)
+                : (text == "" ? "pass" : "pass " + text);
         }
+
         return last;
     }
 
@@ -65,16 +81,17 @@ static class EngineTests
         Place where = Place.Other,
         bool caps = false)
     {
-        Settings s = new Settings();
-        if (set != null) set(s);
-        Engine e = new Engine(s)
+        Settings settings = new Settings();
+        if (set != null) set(settings);
+        Engine engine = new Engine(settings)
         {
             Layout = layout,
             FullScreen = full,
             CapsLock = caps,
             Where = () => where
         };
-        Check.Same(keys + " in " + where, Play(e, keys), want);
+
+        Check.Same(keys + " in " + where, Play(engine, keys), want);
     }
 
     public static void Run()
@@ -86,10 +103,10 @@ static class EngineTests
         T("+LWin +LWin", "block");
         T("+LWin +C", "pass");
         T("+LWin -LWin", "-LCtrl");
-        T("+LWin +RWin -RWin", "block", s => s.Fn = FnKey.None);
+        T("+LWin +RWin -RWin", "block", settings => settings.Fn = FnKey.None);
         T("-LWin", "pass");
-        T("+LWin", "pass", s => s.Cmd = CmdMode.Windows);
-        T("+LWin -LWin", "pass", s => s.Cmd = CmdMode.Windows);
+        T("+LWin", "pass", settings => settings.Cmd = CmdMode.Windows);
+        T("+LWin -LWin", "pass", settings => settings.Cmd = CmdMode.Windows);
 
         // Cmd+Tab
         T("+LWin +Tab", "-LCtrl +LAlt +Tab -Tab");
@@ -100,8 +117,10 @@ static class EngineTests
         T("+LWin +Tab +LAlt", "block", null, Layout.Other);
         T("+LWin +Tab +LAlt -LAlt", "block", null, Layout.Other);
         T("+LWin +Tab +LAlt -LWin", "block", null, Layout.Other);
-        T("+LWin +Tab +LCtrl -LWin", "-LAlt +LCtrl", s => s.ControlIsWin = false);
-        T("+LWin +Tab +LCtrl", "block", s => s.ControlIsWin = false);
+        T("+LWin +Tab +LCtrl -LWin",
+            "-LAlt +LCtrl",
+            settings => settings.ControlIsWin = false);
+        T("+LWin +Tab +LCtrl", "block", settings => settings.ControlIsWin = false);
         T("+LAlt +LWin +Tab -LWin", "block");
         T("+LAlt +LWin +Tab", "-LCtrl +Tab -Tab");
 
@@ -112,8 +131,8 @@ static class EngineTests
         T("+LWin +Q +Q", "block");
         T("+LWin +M", "Minimize");
         T("+LWin +M +M", "block");
-        T("+LCtrl +LWin +Q", "+Mask -Mask Lock", s => s.ControlIsWin = false);
-        T("+LCtrl +LWin +Q +Q", "block", s => s.ControlIsWin = false);
+        T("+LCtrl +LWin +Q", "+Mask -Mask Lock", settings => settings.ControlIsWin = false);
+        T("+LCtrl +LWin +Q +Q", "block", settings => settings.ControlIsWin = false);
         T("+LWin +LShift +3", "-LCtrl -LShift +LWin +PrtSc -PrtSc -LWin +LCtrl +LShift");
         T("+LWin +LShift +3 +3", "block");
         T("+LWin +RShift +4",
@@ -127,7 +146,7 @@ static class EngineTests
         T("+LWin +Up", "+Home -Home");
         T("+LWin +Down", "+End -End");
         T("+LWin +LShift +Left", "-LCtrl +Home -Home +LCtrl");
-        T("+LWin +Left", "pass", s => s.TextNavigation = false);
+        T("+LWin +Left", "pass", settings => settings.TextNavigation = false);
 
         // control as the Windows key
         T("+LCtrl", "+LWin");
@@ -136,11 +155,11 @@ static class EngineTests
         // -LCtrl: its down went past us
         T("-LCtrl", "pass");
         T("+LCtrl +LWin +Left", "pass");
-        T("+LCtrl", "pass", s => s.ControlIsWin = false);
-        T("+LCtrl -LCtrl", "pass", s => s.ControlIsWin = false);
-        T("+LCtrl +LWin -LCtrl", "block", s => s.ControlIsWin = false);
-        T("+LCtrl +LWin", "block", s => s.ControlIsWin = false);
-        T("+LCtrl +LWin -LWin", "block", s => s.ControlIsWin = false);
+        T("+LCtrl", "pass", settings => settings.ControlIsWin = false);
+        T("+LCtrl -LCtrl", "pass", settings => settings.ControlIsWin = false);
+        T("+LCtrl +LWin -LCtrl", "block", settings => settings.ControlIsWin = false);
+        T("+LCtrl +LWin", "block", settings => settings.ControlIsWin = false);
+        T("+LCtrl +LWin -LWin", "block", settings => settings.ControlIsWin = false);
 
         // Option
         T("+LAlt", "+LAlt");
@@ -160,15 +179,16 @@ static class EngineTests
         T("+LAlt +Left", "+Mask -Mask -LAlt +LCtrl +Left -Left -LCtrl +LAlt +Mask -Mask");
         T("+LAlt +Right", "+Mask -Mask -LAlt +LCtrl +Right -Right -LCtrl +LAlt +Mask -Mask");
         T("+LAlt +Back", "+Mask -Mask -LAlt +LCtrl +Back -Back -LCtrl +LAlt +Mask -Mask");
-        T("+LAlt +Left", "pass", s => s.TextNavigation = false);
+        T("+LAlt +Left", "pass", settings => settings.TextNavigation = false);
         T("+RCtrl +LAlt +Left", "pass");
         string[] german =
         {
             "L@", "E\u20AC", "N~", "5[", "6]", "7|", "8{", "9}", "0\u2260", "2\u201C",
             "G\u00A9", "R\u00AE", "M\u00B5", "P\u03C0"
         };
-        foreach (string p in german)
-            T("+LAlt +" + p[0], "+Mask -Mask -LAlt '" + p[1] + "' +LAlt +Mask -Mask");
+        foreach (string pair in german)
+            T("+LAlt +" + pair[0], "+Mask -Mask -LAlt '" + pair[1] + "' +LAlt +Mask -Mask");
+
         T("+LAlt +Oem5", "+Mask -Mask -LAlt '\u201E' +LAlt +Mask -Mask");
         T("+LAlt +Minus", "+Mask -Mask -LAlt '\u2013' +LAlt +Mask -Mask");
         T("+LAlt +Period", "+Mask -Mask -LAlt '\u2026' +LAlt +Mask -Mask");
@@ -183,11 +203,14 @@ static class EngineTests
 
         // US and UK Mac Option layers and their accents
         string[] us = { "G\u00A9", "2\u2122", "3\u00A3", "O\u00F8", "S\u00DF", "5\u221E" };
-        foreach (string p in us)
-            T("+LAlt +" + p[0],
-                "+Mask -Mask -LAlt '" + p[1] + "' +LAlt +Mask -Mask",
+        foreach (string pair in us)
+        {
+            T("+LAlt +" + pair[0],
+                "+Mask -Mask -LAlt '" + pair[1] + "' +LAlt +Mask -Mask",
                 null,
                 Layout.US);
+        }
+
         T("+LAlt +Oem1", "+Mask -Mask -LAlt '\u2026' +LAlt +Mask -Mask", null, Layout.US);
         T("+LShift +LAlt +2",
             "+Mask -Mask -LShift -LAlt '\u20AC' +LShift +LAlt +Mask -Mask",
@@ -230,8 +253,9 @@ static class EngineTests
         T("+LAlt +E -E -LAlt +Space", "'\u00B4'", null, Layout.US);
         T("+LAlt +Oem3 -Oem3 -LAlt +A", "'\u00E0'", null, Layout.UK);
         T("+LAlt +E -E -LAlt +X", "pass '\u00B4'", null, Layout.US);
-        foreach (string p in new string[] { "I\u00EE", "A\u00E2" })
-            T("+LAlt +I -I -LAlt +" + p[0], "'" + p[1] + "'", null, Layout.US);
+        foreach (string pair in new string[] { "I\u00EE", "A\u00E2" })
+            T("+LAlt +I -I -LAlt +" + pair[0], "'" + pair[1] + "'", null, Layout.US);
+
         T("+LAlt +U -U -LAlt +Y", "'\u00FF'", null, Layout.US);
         T("+LShift +LAlt +I",
             "+Mask -Mask -LShift -LAlt '\u02C6' +LShift +LAlt +Mask -Mask",
@@ -263,11 +287,14 @@ static class EngineTests
         {
             "G@", "3#", "7|", "5[", "6]", "8{", "9}", "N~", "E\u20AC", "0\u2260"
         };
-        foreach (string p in swiss)
-            T("+LAlt +" + p[0],
-                "+Mask -Mask -LAlt '" + p[1] + "' +LAlt +Mask -Mask",
+        foreach (string pair in swiss)
+        {
+            T("+LAlt +" + pair[0],
+                "+Mask -Mask -LAlt '" + pair[1] + "' +LAlt +Mask -Mask",
                 null,
                 Layout.SwissGerman);
+        }
+
         T("+LAlt +5", "+Mask -Mask -LAlt '{' +LAlt +Mask -Mask", null, Layout.French);
         T("+LShift +LAlt +Oem4",
             "+Mask -Mask -LShift -LAlt ']' +LShift +LAlt +Mask -Mask",
@@ -297,72 +324,81 @@ static class EngineTests
             "+LWin +H -H -LWin", "+LWin +N -N -LWin", "+Prev -Prev", "+Play -Play",
             "+Next -Next", "+Mute -Mute", "+VolDown -VolDown", "+VolUp -VolUp"
         };
-        for (int n = 1; n <= 12; n++)
+        for (int number = 1; number <= 12; number++)
         {
-            T("+F" + n, row[n - 1]);
-            T("+F" + n, "pass", null, Layout.German, true);
-            T("+RWin +F" + n, "pass");
-            T("+F" + n, "pass", s => s.MediaFirst = false);
-            T("+RWin +F" + n, row[n - 1], s => s.MediaFirst = false);
-            T("+F" + n + " +F" + n, n > 2 && n < 11 ? "block" : row[n - 1]);
-            T("+LShift +F" + n, "pass");
+            string key = "+F" + number;
+            T(key, row[number - 1]);
+            T(key, "pass", null, Layout.German, true);
+            T("+RWin " + key, "pass");
+            T(key, "pass", settings => settings.MediaFirst = false);
+            T("+RWin " + key, row[number - 1], settings => settings.MediaFirst = false);
+            T(key + " " + key, number > 2 && number < 11 ? "block" : row[number - 1]);
+            T("+LShift " + key, "pass");
         }
-        T("+F5", row[4], s => s.GameFKeys = false, Layout.German, true);
+
+        T("+F5", row[4], settings => settings.GameFKeys = false, Layout.German, true);
 
         // the Fn substitute
         T("+RWin", "block");
         T("+RWin -RWin", "block");
-        T("+Caps", "block", s => s.Fn = FnKey.CapsLock);
+        T("+Caps", "block", settings => settings.Fn = FnKey.CapsLock);
         T("+Caps", "pass");
-        T("+RWin", "+LCtrl", s => s.Fn = FnKey.CapsLock);
+        T("+RWin", "+LCtrl", settings => settings.Fn = FnKey.CapsLock);
         string[] fnKeys =
         {
             "Left Home", "Right End", "Up PgUp", "Down PgDn", "Back Del", "Enter Ins"
         };
-        foreach (string p in fnKeys)
+        foreach (string pair in fnKeys)
         {
-            string[] q = p.Split(' ');
-            T("+RWin +" + q[0], "+" + q[1] + " -" + q[1]);
+            string[] keys = pair.Split(' ');
+            T("+RWin +" + keys[0], "+" + keys[1] + " -" + keys[1]);
         }
+
         T("+RWin +X", "pass");
         T("+RWin +Left -Left", "block");
         {
-            Settings s = new Settings();
-            Engine e = new Engine(s);
-            Play(e, "+RWin");
-            Check.Is("Fn held", e.FnHeld);
+            Settings settings = new Settings();
+            Engine engine = new Engine(settings);
+            Play(engine, "+RWin");
+            Check.Is("Fn held", engine.FnHeld);
 
-            s.Fn = FnKey.None;
-            Check.Same("Fn up after the setting changed", Play(e, "-RWin"), "block");
-            Check.Is("Fn released", !e.FnHeld);
+            settings.Fn = FnKey.None;
+            string answer = Play(engine, "-RWin");
+
+            Check.Same("Fn up after the setting changed", answer, "block");
+            Check.Is("Fn released", !engine.FnHeld);
         }
+
 
         // number pad
         string pad = "52:Num0 4F:Num1 50:Num2 51:Num3 4B:Num4 4C:Num5 4D:Num6 "
             + "47:Num7 48:Num8 49:Num9 53:Num.";
-        foreach (string p in pad.Split(' '))
+        foreach (string pair in pad.Split(' '))
         {
-            string[] q = p.Split(':');
-            T("+Home@" + q[0], "+" + q[1]);
-            T("+Home@" + q[0] + " -Home@" + q[0], "-" + q[1]);
+            string[] parts = pair.Split(':');
+            string scan = parts[0];
+            string digit = parts[1];
+            T("+Home@" + scan, "+" + digit);
+            T("+Home@" + scan + " -Home@" + scan, "-" + digit);
         }
+
         T("+Home@47 +Home@47", "+Num7");
         T("-Home@47", "block");
         T("+Home@47e", "pass");
-        T("+Home@47", "pass", s => s.MacNumpad = false);
+        T("+Home@47", "pass", settings => settings.MacNumpad = false);
         T("+NumLock", "+Esc -Esc");
         T("-NumLock", "block");
-        T("+NumLock", "pass", s => s.MacNumpad = false);
+        T("+NumLock", "pass", settings => settings.MacNumpad = false);
         T("+NecEqual", "'='");
         T("-NecEqual", "block");
         T("+Clear@59", "'='");
         T("+Clear", "pass");
 
         // ^ and <
-        T("+Oem5", "+Oem102", s => s.SwapCaretAngle = true);
-        T("+Oem102", "+Oem5", s => s.SwapCaretAngle = true);
-        T("+Oem5 -Oem5", "-Oem102", s => s.SwapCaretAngle = true);
-        T("+X", "pass", s => s.SwapCaretAngle = true);
+        T("+Oem5", "+Oem102", settings => settings.SwapCaretAngle = true);
+        T("+Oem102", "+Oem5", settings => settings.SwapCaretAngle = true);
+        T("+Oem5 -Oem5", "-Oem102", settings => settings.SwapCaretAngle = true);
+        T("+X", "pass", settings => settings.SwapCaretAngle = true);
         T("+Oem5", "pass");
 
         // more of Apple's shortcuts
@@ -385,8 +421,10 @@ static class EngineTests
         T("+LCtrl +LWin +Space +Space", "block");
         T("+LCtrl +LWin +X", "pass");
         T("+LCtrl +LWin +Q", "+Mask -Mask Lock");
-        T("+LCtrl +LWin +F", "pass", s => s.MacShortcuts = false);
-        T("+LCtrl +LWin +F", "-LCtrl +F11 -F11 +LCtrl", s => s.ControlIsWin = false);
+        T("+LCtrl +LWin +F", "pass", settings => settings.MacShortcuts = false);
+        T("+LCtrl +LWin +F",
+            "-LCtrl +F11 -F11 +LCtrl",
+            settings => settings.ControlIsWin = false);
         T("+LWin +Back",
             "-LCtrl +LShift +Home -Home -LShift +LCtrl -LCtrl +Back -Back +LCtrl");
         T("+LWin +Back +Back",
@@ -467,39 +505,48 @@ static class EngineTests
         // Cmd++ zooms; Cmd+Ö elsewhere is Ctrl+Ö
         T("+LWin +OemPlus@1B", "pass", null, Layout.German, false, Place.Browser);
         T("+LWin +Oem3@27", "pass");
-        T("+LWin +LShift +Z", "pass", s => s.MacShortcuts = false);
-        T("+LWin +Back", "pass", s => s.MacShortcuts = false);
+        T("+LWin +LShift +Z", "pass", settings => settings.MacShortcuts = false);
+        T("+LWin +Back", "pass", settings => settings.MacShortcuts = false);
         T("+LAlt +Up", "+Mask -Mask -LAlt +LCtrl +Up -Up -LCtrl +LAlt +Mask -Mask");
         T("+LShift +LAlt +Down",
             "+Mask -Mask -LAlt +LCtrl +Down -Down -LCtrl +LAlt +Mask -Mask");
         int asked = 0;
-        Engine e2 = new Engine(new Settings())
+        Engine counting = new Engine(new Settings())
         {
             Where = () =>
             {
                 asked++;
+
                 return Place.Files;
             }
         };
-        Play(e2, "+LWin +C");
+
+        Play(counting, "+LWin +C");
+
         Check.Same("the window in front is only asked when needed", asked, 0);
 
         // reset lets go of everything
         {
-            Engine e = new Engine(new Settings());
-            Play(e, "+LWin +Home@47");
-            List<Out> o = new List<Out>();
-            e.Reset(o);
-            Check.Same("reset", Text(o), "-LCtrl -Num7");
-            Check.Same("after reset", Play(e, "+C"), "pass");
+            Engine engine = new Engine(new Settings());
+            Play(engine, "+LWin +Home@47");
+            List<Out> output = new List<Out>();
+
+            engine.Reset(output);
+
+            Check.Same("reset", Text(output), "-LCtrl -Num7");
+            Check.Same("after reset", Play(engine, "+C"), "pass");
         }
+
         {
-            Engine e = new Engine(new Settings());
-            e.Layout = Layout.US;
-            Play(e, "+LAlt +E -E -LAlt");
-            e.Reset(new List<Out>());
-            Check.Same("no accent after reset", Play(e, "+E"), "pass");
+            Engine engine = new Engine(new Settings());
+            engine.Layout = Layout.US;
+            Play(engine, "+LAlt +E -E -LAlt");
+
+            engine.Reset(new List<Out>());
+
+            Check.Same("no accent after reset", Play(engine, "+E"), "pass");
         }
+
         NothingSticks();
     }
 
@@ -507,65 +554,84 @@ static class EngineTests
     // key is still down.
     static void NothingSticks()
     {
-        int[] keys =
-        {
-            VK.LWin, VK.RWin, VK.LCtrl, VK.RCtrl, VK.LAlt, VK.RAlt, VK.LShift, VK.RShift,
-            VK.Tab, VK.Space, VK.Left, VK.Up, VK.Back, VK.Caps, VK.Oem5, VK.Oem102, VK.F1,
-            VK.F1 + 2, VK.F12, VK.Home, VK.NumLock, 'Q', 'M', 'L', '7', '4'
-        };
-        Random r = new Random(1);
+        Random random = new Random(1);
         int stuck = 0;
         string first = "";
         for (int round = 0; round < 6000; round++)
         {
-            Settings s = new Settings
-            {
-                Cmd = (CmdMode)r.Next(2),
-                Fn = (FnKey)r.Next(3),
-                MediaFirst = r.Next(2) == 0,
-                GameFKeys = r.Next(2) == 0,
-                TextNavigation = r.Next(2) == 0,
-                MacOptionChars = r.Next(2) == 0,
-                SwapCaretAngle = r.Next(2) == 0,
-                ControlIsWin = r.Next(2) == 0,
-                MacNumpad = r.Next(2) == 0
-            };
-            Engine e = new Engine(s)
-            {
-                Layout = (Layout)r.Next(6),
-                FullScreen = r.Next(2) == 0
-            };
-            HashSet<int> windows = new HashSet<int>(), fingers = new HashSet<int>();
-            string log = "";
-            Action<int, bool> press = delegate(int k, bool down)
-            {
-                List<Out> o = new List<Out>();
-                bool block = e.Process(k, k == VK.Home ? 0x47 : 0, down, o);
-                log += (down ? " +" : " -") + Name(k);
-                foreach (Out x in o)
-                {
-                    if (x.Kind != OutKind.Key) continue;
-                    if (x.Down) windows.Add(x.Vk);
-                    else windows.Remove(x.Vk);
-                }
-                if (!block)
-                {
-                    if (down) windows.Add(k);
-                    else windows.Remove(k);
-                }
-                if (down) fingers.Add(k);
-                else fingers.Remove(k);
-            };
-
-            for (int i = 0; i < 30; i++)
-            {
-                int k = keys[r.Next(keys.Length)];
-                press(k, !fingers.Contains(k) || r.Next(4) == 0);
-            }
-            foreach (int k in fingers.ToArray()) press(k, false);
-            if (windows.Count > 0 && stuck++ == 0)
-                first = string.Join(",", windows.Select(Name).ToArray()) + " after" + log;
+            string held = TypeAtRandom(random);
+            if (held != null && stuck++ == 0) first = held;
         }
+
         Check.Is("no key sticks; " + stuck + " of 6000 did, first " + first, stuck == 0);
+    }
+
+    static readonly int[] RandomKeys =
+    {
+        VK.LWin, VK.RWin, VK.LCtrl, VK.RCtrl, VK.LAlt, VK.RAlt, VK.LShift, VK.RShift,
+        VK.Tab, VK.Space, VK.Left, VK.Up, VK.Back, VK.Caps, VK.Oem5, VK.Oem102, VK.F1,
+        VK.F1 + 2, VK.F12, VK.Home, VK.NumLock, 'Q', 'M', 'L', '7', '4'
+    };
+
+    // One round: random settings, 30 random key events, then every finger up. Returns the
+    // keys Windows still believes down and what was typed, or null when none stuck.
+    static string TypeAtRandom(Random random)
+    {
+        Engine engine = new Engine(RandomSettings(random))
+        {
+            Layout = (Layout)random.Next(6),
+            FullScreen = random.Next(2) == 0
+        };
+        HashSet<int> windows = new HashSet<int>();
+        HashSet<int> fingers = new HashSet<int>();
+        string log = "";
+        Action<int, bool> press = delegate(int vk, bool down)
+        {
+            List<Out> output = new List<Out>();
+            bool block = engine.Process(vk, vk == VK.Home ? 0x47 : 0, down, output);
+            log += (down ? " +" : " -") + Name(vk);
+            foreach (Out item in output)
+            {
+                if (item.Kind != OutKind.Key) continue;
+                if (item.Down) windows.Add(item.Vk);
+                else windows.Remove(item.Vk);
+            }
+
+            if (!block)
+            {
+                if (down) windows.Add(vk);
+                else windows.Remove(vk);
+            }
+
+            if (down) fingers.Add(vk);
+            else fingers.Remove(vk);
+        };
+
+        for (int i = 0; i < 30; i++)
+        {
+            int vk = RandomKeys[random.Next(RandomKeys.Length)];
+            press(vk, !fingers.Contains(vk) || random.Next(4) == 0);
+        }
+
+        foreach (int vk in fingers.ToArray()) press(vk, false);
+        if (windows.Count == 0) return null;
+
+        return string.Join(",", windows.Select(Name).ToArray()) + " after" + log;
+    }
+
+    static Settings RandomSettings(Random random)
+    {
+        return new Settings
+        {
+            Cmd = (CmdMode)random.Next(2),
+            Fn = (FnKey)random.Next(3),
+            MediaFirst = random.Next(2) == 0,
+            GameFKeys = random.Next(2) == 0,
+            TextNavigation = random.Next(2) == 0,
+            MacOptionChars = random.Next(2) == 0,
+            SwapCaretAngle = random.Next(2) == 0,
+            ControlIsWin = random.Next(2) == 0,
+            MacNumpad = random.Next(2) == 0
+        };
     }
 }

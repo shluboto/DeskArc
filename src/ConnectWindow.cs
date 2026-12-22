@@ -10,9 +10,12 @@ namespace MagicBridge
 {
     class ConnectWindow : Form
     {
-        readonly Label text = new Label(), code = new Label();
+        readonly Label text = new Label();
+        readonly Label code = new Label();
         readonly ListBox list = new ListBox();
-        readonly Button go = new Button(), again = new Button(), close = new Button();
+        readonly Button go = new Button();
+        readonly Button again = new Button();
+        readonly Button close = new Button();
         readonly List<string> hosts = new List<string>();
         readonly Action<string, byte[]> connected;
 
@@ -24,7 +27,8 @@ namespace MagicBridge
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
+            MaximizeBox = false;
+            MinimizeBox = false;
             Font = new Font("Segoe UI", 9.75f);
 
             text.SetBounds(16, 14, 428, 62);
@@ -51,11 +55,12 @@ namespace MagicBridge
             Shown += delegate { Search(); };
         }
 
-        void Back(Action a)
+        // Runs on the window's thread, unless the window is gone.
+        void Back(Action action)
         {
             try
             {
-                if (!IsDisposed) BeginInvoke(a);
+                if (!IsDisposed) BeginInvoke(action);
             }
             catch (InvalidOperationException) { }
         }
@@ -68,95 +73,108 @@ namespace MagicBridge
             hosts.Clear();
             code.Visible = false;
             list.Visible = true;
-            go.Enabled = again.Enabled = false;
+            go.Enabled = false;
+            again.Enabled = false;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                List<string> found = new List<string>(), names = new List<string>();
-                foreach (string h in NetworkScan.Run())
+                List<string> found = new List<string>();
+                List<string> names = new List<string>();
+                foreach (string host in NetworkScan.Run())
                 {
-                    string n = Link.Hello(h);
-                    if (n != null)
+                    string name = Link.Hello(host);
+                    if (name != null)
                     {
-                        found.Add(h);
-                        names.Add(n);
+                        found.Add(host);
+                        names.Add(name);
                     }
                 }
-                Back(delegate
-                {
-                    hosts.AddRange(found);
-                    foreach (string n in names) list.Items.Add(n);
-                    again.Enabled = true;
-                    go.Enabled = found.Count > 0;
-                    if (found.Count > 0) list.SelectedIndex = 0;
-                    text.Text = found.Count > 0
-                        ? "Choose your Mac and click Connect. "
-                            + "The Settings window of MagicBridge has to be open on the Mac."
-                        : "No Mac found. Both computers must be on and in the same network, "
-                            + "and MagicBridge must be running on the Mac.";
-                });
+
+                Back(delegate { ShowFound(found, names); });
             });
+        }
+
+        void ShowFound(List<string> found, List<string> names)
+        {
+            hosts.AddRange(found);
+            foreach (string name in names) list.Items.Add(name);
+            again.Enabled = true;
+            go.Enabled = found.Count > 0;
+            if (found.Count > 0) list.SelectedIndex = 0;
+
+            text.Text = found.Count > 0
+                ? "Choose your Mac and click Connect. "
+                    + "The Settings window of MagicBridge has to be open on the Mac."
+                : "No Mac found. Both computers must be on and in the same network, "
+                    + "and MagicBridge must be running on the Mac.";
         }
 
         void Connect()
         {
             if (!go.Enabled || list.SelectedIndex < 0) return;
+
             string host = hosts[list.SelectedIndex];
-            go.Enabled = again.Enabled = false;
+            go.Enabled = false;
+            again.Enabled = false;
             text.Text = "Connecting...";
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try
                 {
                     string shown = "";
-                    byte[] key = Link.Pair(host, Environment.MachineName, delegate(string c)
+                    Action<string> showCode = delegate(string digits)
                     {
-                        shown = c.Substring(0, 3) + " " + c.Substring(3);
-                        Back(delegate
-                        {
-                            list.Visible = false;
-                            code.Visible = true;
-                            code.Text = shown;
-                            text.Text = "Does the Mac show the same code? "
-                                + "Then click Allow on the Mac.";
-                        });
-                    });
+                        shown = digits.Substring(0, 3) + " " + digits.Substring(3);
+                        Back(delegate { ShowCode(shown); });
+                    };
+
+                    byte[] key = Link.Pair(host, Environment.MachineName, showCode);
                     // Only the Mac's user saw both codes so far: something else in the
                     // network could have answered as "the Mac".
-                    Back(delegate
-                    {
-                        DialogResult same = MessageBox.Show(
-                            this,
-                            "Did the Mac show the code " + shown + "?",
-                            "MagicBridge",
-                            MessageBoxButtons.YesNo,
-                            MessageBoxIcon.Question);
-                        if (same == DialogResult.Yes)
-                        {
-                            connected(host, key);
-                            Close();
-                        }
-                        else
-                        {
-                            code.Visible = false;
-                            list.Visible = true;
-                            text.Text = "Not connected, as the codes differ. Try again; "
-                                + "if it happens again, something else in your network "
-                                + "answers as the Mac.";
-                            again.Enabled = go.Enabled = true;
-                        }
-                    });
+                    Back(delegate { ConfirmCode(host, key, shown); });
                 }
-                catch (Exception e)
+                catch (Exception error)
                 {
-                    Back(delegate
-                    {
-                        code.Visible = false;
-                        list.Visible = true;
-                        text.Text = "Not connected: " + e.Message + ".";
-                        again.Enabled = go.Enabled = true;
-                    });
+                    Back(delegate { ShowList("Not connected: " + error.Message + "."); });
                 }
             });
+        }
+
+        void ShowCode(string shown)
+        {
+            list.Visible = false;
+            code.Visible = true;
+            code.Text = shown;
+            text.Text = "Does the Mac show the same code? Then click Allow on the Mac.";
+        }
+
+        void ConfirmCode(string host, byte[] key, string shown)
+        {
+            DialogResult same = MessageBox.Show(
+                this,
+                "Did the Mac show the code " + shown + "?",
+                "MagicBridge",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (same == DialogResult.Yes)
+            {
+                connected(host, key);
+                Close();
+                return;
+            }
+
+            ShowList("Not connected, as the codes differ. Try again; "
+                + "if it happens again, something else in your network "
+                + "answers as the Mac.");
+        }
+
+        // Back to the list of Macs, saying why.
+        void ShowList(string message)
+        {
+            code.Visible = false;
+            list.Visible = true;
+            text.Text = message;
+            again.Enabled = true;
+            go.Enabled = true;
         }
     }
 }

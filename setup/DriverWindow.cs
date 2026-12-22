@@ -15,7 +15,8 @@ class DriverWindow : Form
 
     readonly TextBox path = new TextBox();
     readonly Label state = new Label();
-    readonly Button use = new Button(), download = new Button();
+    readonly Button use = new Button();
+    readonly Button download = new Button();
 
     // near = the folder of the setup program, where a saved copy is looked for first
     public DriverWindow(string near)
@@ -26,12 +27,13 @@ class DriverWindow : Form
         TopMost = true;
         BackColor = Color.White;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = MinimizeBox = false;
+        MaximizeBox = false;
+        MinimizeBox = false;
         Font = new Font("Segoe UI", 9.75f);
 
-        Label t = new Label();
-        t.SetBounds(20, 16, 460, 112);
-        t.Text = "Scrolling with the Magic Mouse needs Apple's driver, "
+        Label message = new Label();
+        message.SetBounds(20, 16, 460, 112);
+        message.Text = "Scrolling with the Magic Mouse needs Apple's driver, "
             + "which is not on this PC yet.\n\nDo you have the file " + ScrollDriver.FileName
             + "? Choose it here. Otherwise setup can download it.";
         path.SetBounds(20, 136, 356, 26);
@@ -52,17 +54,10 @@ class DriverWindow : Form
         skip.Text = "Skip";
         skip.SetBounds(374, 222, 106, 32);
         skip.Click += delegate { End(Choice.Skip); };
-        Controls.AddRange(new Control[] { t, path, browse, state, use, download, skip });
+        Controls.AddRange(new Control[] { message, path, browse, state, use, download, skip });
         CancelButton = skip;
 
-        string downloads = System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-        foreach (string d in new string[] { near, downloads })
-        {
-            if (path.Text == ""
-                && ScrollDriver.IsDriver(System.IO.Path.Combine(d, ScrollDriver.FileName)))
-                path.Text = System.IO.Path.Combine(d, ScrollDriver.FileName);
-        }
+        FindSavedCopy(near);
         Look();
         Shown += delegate
         {
@@ -71,26 +66,40 @@ class DriverWindow : Form
         };
     }
 
-    void End(Choice c)
+    // Fills in a saved copy of the driver next to the setup program or in Downloads.
+    void FindSavedCopy(string near)
     {
-        Result = c;
+        string downloads = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Downloads");
+        foreach (string folder in new string[] { near, downloads })
+        {
+            string file = System.IO.Path.Combine(folder, ScrollDriver.FileName);
+            if (path.Text == "" && ScrollDriver.IsDriver(file)) path.Text = file;
+        }
+    }
+
+    void End(Choice choice)
+    {
+        Result = choice;
         Close();
     }
 
     void Browse()
     {
-        using (OpenFileDialog d = new OpenFileDialog())
+        using (OpenFileDialog dialog = new OpenFileDialog())
         {
-            d.Title = "Choose the Magic Mouse driver";
-            d.Filter = "Magic Mouse driver (*.sys)|*.sys|All files|*.*";
-            d.FileName = ScrollDriver.FileName;
-            if (d.ShowDialog(this) == DialogResult.OK) path.Text = d.FileName;
+            dialog.Title = "Choose the Magic Mouse driver";
+            dialog.Filter = "Magic Mouse driver (*.sys)|*.sys|All files|*.*";
+            dialog.FileName = ScrollDriver.FileName;
+            if (dialog.ShowDialog(this) == DialogResult.OK) path.Text = dialog.FileName;
         }
     }
 
     void Look()
     {
-        bool there = File.Exists(Path), ok = there && ScrollDriver.IsDriver(Path);
+        bool there = File.Exists(Path);
+        bool ok = there && ScrollDriver.IsDriver(Path);
         use.Enabled = ok;
         AcceptButton = ok ? use : download;
         state.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;

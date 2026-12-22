@@ -9,30 +9,40 @@ namespace MagicBridge
     {
         public const string Name = "MagicBridge mouse repair";
 
-        static object Call(object o, string name, params object[] args)
+        static object Call(object target, string name, params object[] args)
         {
             try
             {
-                return o.GetType().InvokeMember(
-                    name, BindingFlags.InvokeMethod, null, o, args);
+                return target.GetType().InvokeMember(
+                    name,
+                    BindingFlags.InvokeMethod,
+                    null,
+                    target,
+                    args);
             }
-            catch (TargetInvocationException e)
+            catch (TargetInvocationException error)
             {
-                throw e.InnerException ?? e;
+                throw error.InnerException ?? error;
             }
         }
 
         static object Folder()
         {
-            object s = Activator.CreateInstance(
+            object service = Activator.CreateInstance(
                 Type.GetTypeFromProgID("Schedule.Service", true));
-            Call(s, "Connect");
-            return Call(s, "GetFolder", "\\");
+            Call(service, "Connect");
+
+            return Call(service, "GetFolder", "\\");
         }
 
-        static object Get(object o, string name)
+        static object Get(object target, string name)
         {
-            return o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null);
+            return target.GetType().InvokeMember(
+                name,
+                BindingFlags.GetProperty,
+                null,
+                target,
+                null);
         }
 
         public static bool Exists()
@@ -64,7 +74,7 @@ namespace MagicBridge
                 object before = Get(task, "LastRunTime");
                 bool ran = false;
                 Call(task, "Run", new object[] { null });
-                for (int t = 0; t < ms; t += 100)
+                for (int waited = 0; waited < ms; waited += 100)
                 {
                     System.Threading.Thread.Sleep(100);
                     task = Call(Folder(), "GetTask", Name);
@@ -74,6 +84,7 @@ namespace MagicBridge
                 }
             }
             catch (Exception) { }
+
             return false;
         }
 
@@ -100,6 +111,7 @@ namespace MagicBridge
                 + "<Actions Context=\"A\"><Exec><Command>"
                 + System.Security.SecurityElement.Escape(exe)
                 + "</Command><Arguments>" + args + "</Arguments></Exec></Actions></Task>";
+
             Call(
                 Folder(),
                 "RegisterTask",

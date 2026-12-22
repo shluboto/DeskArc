@@ -13,23 +13,28 @@ namespace MagicBridge
         public static int Port = 48216, ConnectMs = 5000;
         const int MaxFrame = 1 << 20;
         readonly TcpClient tcp;
-        readonly Stream net;
-        byte[] encOut, macOut, encIn, macIn;
-        ulong sent, received;
+        readonly Stream stream;
+        byte[] sendCipherKey;
+        byte[] sendHmacKey;
+        byte[] receiveCipherKey;
+        byte[] receiveHmacKey;
+        ulong sent;
+        ulong received;
 
         Link(string host, int connectMs, int readMs, int port)
         {
             tcp = new TcpClient();
             try
             {
-                IAsyncResult r = tcp.BeginConnect(host, port, null, null);
-                if (!r.AsyncWaitHandle.WaitOne(connectMs))
+                IAsyncResult connecting = tcp.BeginConnect(host, port, null, null);
+                if (!connecting.AsyncWaitHandle.WaitOne(connectMs))
                     throw new IOException("no answer from " + host);
-                tcp.EndConnect(r);
+
+                tcp.EndConnect(connecting);
                 tcp.NoDelay = true;
                 tcp.SendTimeout = 10000;
                 tcp.ReceiveTimeout = readMs;
-                net = tcp.GetStream();
+                stream = tcp.GetStream();
             }
             catch (Exception)
             {
@@ -41,170 +46,205 @@ namespace MagicBridge
         public void Dispose() { tcp.Close(); }
 
         // ---- frames ----
-        void Write(byte[] b)
+        void Write(byte[] data)
         {
-            byte[] f = new byte[b.Length + 4];
-            f[0] = (byte)(b.Length >> 24);
-            f[1] = (byte)(b.Length >> 16);
-            f[2] = (byte)(b.Length >> 8);
-            f[3] = (byte)b.Length;
-            Buffer.BlockCopy(b, 0, f, 4, b.Length);
-            net.Write(f, 0, f.Length);
+            byte[] frame = new byte[data.Length + 4];
+            frame[0] = (byte)(data.Length >> 24);
+            frame[1] = (byte)(data.Length >> 16);
+            frame[2] = (byte)(data.Length >> 8);
+            frame[3] = (byte)data.Length;
+            Buffer.BlockCopy(data, 0, frame, 4, data.Length);
+
+            stream.Write(frame, 0, frame.Length);
         }
 
         byte[] Read()
         {
-            byte[] h = Exactly(4);
-            int n = h[0] << 24 | h[1] << 16 | h[2] << 8 | h[3];
-            if (n < 0 || n > MaxFrame) throw new IOException("bad message");
-            return Exactly(n);
+            byte[] header = Exactly(4);
+            int length = header[0] << 24 | header[1] << 16 | header[2] << 8 | header[3];
+            if (length < 0 || length > MaxFrame) throw new IOException("bad message");
+
+            return Exactly(length);
         }
 
-        byte[] Exactly(int n)
+        byte[] Exactly(int length)
         {
-            byte[] b = new byte[n];
-            int p = 0;
-            while (p < n)
+            byte[] data = new byte[length];
+            int offset = 0;
+            while (offset < length)
             {
-                int r = net.Read(b, p, n - p);
-                if (r <= 0) throw new EndOfStreamException();
-                p += r;
+                int read = stream.Read(data, offset, length - offset);
+                if (read <= 0) throw new EndOfStreamException();
+                offset += read;
             }
-            return b;
+
+            return data;
         }
 
-        static byte[] Utf(string s) { return Encoding.UTF8.GetBytes(s); }
+        static byte[] Utf8(string text) { return Encoding.UTF8.GetBytes(text); }
 
-        static string B64(byte[] b) { return Convert.ToBase64String(b); }
+        static string Base64(byte[] data) { return Convert.ToBase64String(data); }
 
-        static byte[] Random(int n)
+        static byte[] Random(int length)
         {
-            byte[] b = new byte[n];
-            using (RNGCryptoServiceProvider r = new RNGCryptoServiceProvider()) r.GetBytes(b);
-            return b;
+            byte[] data = new byte[length];
+            using (RNGCryptoServiceProvider generator = new RNGCryptoServiceProvider())
+                generator.GetBytes(data);
+
+            return data;
         }
 
-        static byte[] Sha(byte[] b)
+        static byte[] Sha256(byte[] data)
         {
-            using (SHA256 h = new SHA256Managed()) return h.ComputeHash(b);
+            using (SHA256 sha = new SHA256Managed()) return sha.ComputeHash(data);
         }
 
         static byte[] Hmac(byte[] key, params byte[][] parts)
         {
-            using (HMACSHA256 h = new HMACSHA256(key)) return h.ComputeHash(Join(parts));
+            using (HMACSHA256 hmac = new HMACSHA256(key)) return hmac.ComputeHash(Join(parts));
         }
 
         static byte[] Join(params byte[][] parts)
         {
-            MemoryStream m = new MemoryStream();
-            foreach (byte[] p in parts) m.Write(p, 0, p.Length);
-            return m.ToArray();
+            MemoryStream joined = new MemoryStream();
+            foreach (byte[] part in parts) joined.Write(part, 0, part.Length);
+
+            return joined.ToArray();
         }
 
-        static bool Same(byte[] a, byte[] b)
+        // Compares in constant time.
+        static bool Same(byte[] first, byte[] second)
         {
-            if (a.Length != b.Length) return false;
-            int d = 0;
-            for (int i = 0; i < a.Length; i++) d |= a[i] ^ b[i];
-            return d == 0;
+            if (first.Length != second.Length) return false;
+
+            int difference = 0;
+            for (int i = 0; i < first.Length; i++) difference |= first[i] ^ second[i];
+
+            return difference == 0;
         }
 
-        static byte[] Count(ulong n)
+        static byte[] Count(ulong number)
         {
-            byte[] b = new byte[8];
+            byte[] data = new byte[8];
             for (int i = 7; i >= 0; i--)
             {
-                b[i] = (byte)n;
-                n >>= 8;
+                data[i] = (byte)number;
+                number >>= 8;
             }
-            return b;
+
+            return data;
         }
 
         // ---- after the handshake: AES-256-CBC, then HMAC over a message counter, the IV
         // and the text ----
         void Send(string text)
         {
-            using (AesManaged a = new AesManaged())
+            using (AesManaged aes = new AesManaged())
             {
-                a.KeySize = 256;
-                a.Key = encOut;
-                a.IV = Random(16);
-                byte[] t = Utf(text), c;
-                using (ICryptoTransform e = a.CreateEncryptor())
-                    c = e.TransformFinalBlock(t, 0, t.Length);
-                byte[] body = Join(a.IV, c);
-                Write(Join(body, Hmac(macOut, Count(sent++), body)));
+                aes.KeySize = 256;
+                aes.Key = sendCipherKey;
+                aes.IV = Random(16);
+                byte[] plain = Utf8(text);
+                byte[] cipher;
+                using (ICryptoTransform encryptor = aes.CreateEncryptor())
+                    cipher = encryptor.TransformFinalBlock(plain, 0, plain.Length);
+
+                byte[] body = Join(aes.IV, cipher);
+
+                Write(Join(body, Hmac(sendHmacKey, Count(sent++), body)));
             }
         }
 
         string Receive()
         {
-            byte[] f = Read();
-            if (f.Length < 64) throw new IOException("bad message");
-            byte[] body = new byte[f.Length - 32], mac = new byte[32], iv = new byte[16];
-            Buffer.BlockCopy(f, 0, body, 0, body.Length);
-            Buffer.BlockCopy(f, body.Length, mac, 0, 32);
-            Buffer.BlockCopy(f, 0, iv, 0, 16);
-            if (!Same(mac, Hmac(macIn, Count(received++), body)))
+            byte[] frame = Read();
+            if (frame.Length < 64) throw new IOException("bad message");
+
+            byte[] body = new byte[frame.Length - 32];
+            byte[] hmac = new byte[32];
+            byte[] iv = new byte[16];
+            Buffer.BlockCopy(frame, 0, body, 0, body.Length);
+            Buffer.BlockCopy(frame, body.Length, hmac, 0, 32);
+            Buffer.BlockCopy(frame, 0, iv, 0, 16);
+            if (!Same(hmac, Hmac(receiveHmacKey, Count(received++), body)))
                 throw new IOException("message was changed on the way");
-            using (AesManaged a = new AesManaged())
+
+            using (AesManaged aes = new AesManaged())
             {
-                a.KeySize = 256;
-                a.Key = encIn;
-                a.IV = iv;
-                using (ICryptoTransform d = a.CreateDecryptor())
-                    return Encoding.UTF8.GetString(
-                        d.TransformFinalBlock(body, 16, body.Length - 16));
+                aes.KeySize = 256;
+                aes.Key = receiveCipherKey;
+                aes.IV = iv;
+                using (ICryptoTransform decryptor = aes.CreateDecryptor())
+                {
+                    byte[] plain = decryptor.TransformFinalBlock(body, 16, body.Length - 16);
+
+                    return Encoding.UTF8.GetString(plain);
+                }
             }
         }
 
         // ---- commands ----
         public static string Id(byte[] key)
         {
-            return BitConverter.ToString(Sha(key), 0, 8).Replace("-", "").ToLowerInvariant();
+            string hex = BitConverter.ToString(Sha256(key), 0, 8);
+
+            return hex.Replace("-", "").ToLowerInvariant();
         }
 
         // Opens an encrypted connection and sends one command; both sides prove that they
         // know the key.
-        public static Link Open(string host, byte[] key, string cmd, int readMs)
+        public static Link Open(string host, byte[] key, string command, int readMs)
         {
-            return Open(host, key, cmd, readMs, Port);
+            return Open(host, key, command, readMs, Port);
         }
 
-        public static Link Open(string host, byte[] key, string cmd, int readMs, int port)
+        public static Link Open(string host, byte[] key, string command, int readMs, int port)
         {
-            Link l = new Link(host, ConnectMs, 10000, port);
+            Link link = new Link(host, ConnectMs, 10000, port);
             try
             {
-                byte[] nc = Random(32);
-                l.Write(Utf("MB1 open\n" + Id(key) + "\n" + B64(nc)));
-                string[] a = Encoding.UTF8.GetString(l.Read()).Split('\n');
-                if (a.Length != 2)
-                    throw new IOException("the Mac doesn't know this PC any more");
-                byte[] both = Join(nc, Convert.FromBase64String(a[0]));
-                if (!Same(Convert.FromBase64String(a[1]), Hmac(key, Utf("server"), both)))
-                    throw new IOException("that is not the connected Mac");
-                l.encOut = Hmac(key, Utf("c-enc"), both);
-                l.macOut = Hmac(key, Utf("c-mac"), both);
-                l.encIn = Hmac(key, Utf("s-enc"), both);
-                l.macIn = Hmac(key, Utf("s-mac"), both);
-                l.Write(Hmac(key, Utf("client"), both));
-                l.tcp.ReceiveTimeout = readMs;
-                l.Send(cmd);
-                return l;
+                link.Handshake(key);
+                link.tcp.ReceiveTimeout = readMs;
+                link.Send(command);
+
+                return link;
             }
             catch (Exception)
             {
-                l.Dispose();
+                link.Dispose();
                 throw;
             }
+        }
+
+        // Both prove with HMAC over fresh random numbers that they know the key, and derive
+        // the keys of this connection from them.
+        void Handshake(byte[] key)
+        {
+            byte[] pcRandom = Random(32);
+            Write(Utf8("MB1 open\n" + Id(key) + "\n" + Base64(pcRandom)));
+            string[] answer = Encoding.UTF8.GetString(Read()).Split('\n');
+            if (answer.Length != 2)
+                throw new IOException("the Mac doesn't know this PC any more");
+
+            byte[] both = Join(pcRandom, Convert.FromBase64String(answer[0]));
+            byte[] macProof = Convert.FromBase64String(answer[1]);
+            if (!Same(macProof, Hmac(key, Utf8("server"), both)))
+                throw new IOException("that is not the connected Mac");
+
+            sendCipherKey = Hmac(key, Utf8("c-enc"), both);
+            sendHmacKey = Hmac(key, Utf8("c-mac"), both);
+            receiveCipherKey = Hmac(key, Utf8("s-enc"), both);
+            receiveHmacKey = Hmac(key, Utf8("s-mac"), both);
+
+            Write(Hmac(key, Utf8("client"), both));
         }
 
         // The next part of the answer, or null after the last one.
         public string Next()
         {
-            string s = Receive();
-            return s.StartsWith("L") ? s.Substring(1) : null;
+            string part = Receive();
+
+            return part.StartsWith("L") ? part.Substring(1) : null;
         }
 
         // ---- connecting a PC and a Mac for the first time ----
@@ -215,11 +255,12 @@ namespace MagicBridge
         {
             try
             {
-                using (Link l = new Link(host, 2000, 3000, port))
+                using (Link link = new Link(host, 2000, 3000, port))
                 {
-                    l.Write(Utf("MB1 hello"));
-                    string a = Encoding.UTF8.GetString(l.Read());
-                    return a.StartsWith("MB1 ") ? a.Substring(4) : null;
+                    link.Write(Utf8("MB1 hello"));
+                    string answer = Encoding.UTF8.GetString(link.Read());
+
+                    return answer.StartsWith("MB1 ") ? answer.Substring(4) : null;
                 }
             }
             catch (Exception)
@@ -238,38 +279,57 @@ namespace MagicBridge
         public static byte[] Pair(string host, string name, Action<string> showCode, int port)
         {
             using (RSACryptoServiceProvider rsa = new RSACryptoServiceProvider(2048))
-            using (Link l = new Link(host, 5000, 10000, port))
+            using (Link link = new Link(host, 5000, 10000, port))
             {
                 rsa.PersistKeyInCsp = false;
-                RSAParameters p = rsa.ExportParameters(false);
-                byte[] np = Random(32);
-                byte[] first = Utf("MB1 pair\n"
-                    + name.Replace("\n", " ") + "\n"
-                    + B64(p.Modulus) + "\n"
-                    + B64(p.Exponent) + "\n"
-                    + B64(Sha(np)));
-                l.Write(first);
+                byte[] pcRandom = Random(32);
+                byte[] first = PairRequest(rsa, name, pcRandom);
+                link.Write(first);
 
-                byte[] second = l.Read();
-                string[] a = Encoding.UTF8.GetString(second).Split('\n');
-                if (a.Length != 2 || a[0] == "no")
-                    throw new IOException(a.Length > 1 ? a[1] : "the Mac refused");
-                l.Write(np);
+                byte[] second = link.Read();
+                string[] answer = Encoding.UTF8.GetString(second).Split('\n');
+                if (answer.Length != 2 || answer[0] == "no")
+                    throw new IOException(answer.Length > 1 ? answer[1] : "the Mac refused");
 
-                byte[] h = Sha(Join(Sha(first), Sha(second), np));
-                uint code = (uint)h[0] << 24 | (uint)h[1] << 16 | (uint)h[2] << 8 | h[3];
-                showCode((code % 1000000).ToString("D6"));
-                l.tcp.ReceiveTimeout = 180000;
-                string[] end = Encoding.UTF8.GetString(l.Read()).Split('\n');
+                link.Write(pcRandom);
+
+                byte[] hash = Sha256(Join(Sha256(first), Sha256(second), pcRandom));
+                showCode(Code(hash));
+                link.tcp.ReceiveTimeout = 180000;
+                string[] end = Encoding.UTF8.GetString(link.Read()).Split('\n');
                 if (end[0] != "ok")
                     throw new IOException("the Mac didn't allow the connection");
 
-                byte[] key = rsa.Decrypt(Convert.FromBase64String(a[1]), true);
-                if (key.Length != 32
-                    || !Same(Convert.FromBase64String(end[1]), Hmac(key, Utf("paired"), h)))
-                    throw new IOException("the keys don't match");
+                byte[] key = rsa.Decrypt(Convert.FromBase64String(answer[1]), true);
+                bool matches = key.Length == 32
+                    && Same(Convert.FromBase64String(end[1]), Hmac(key, Utf8("paired"), hash));
+                if (!matches) throw new IOException("the keys don't match");
+
                 return key;
             }
+        }
+
+        // The PC's public key and the hash of its random number, which it reveals later.
+        static byte[] PairRequest(RSACryptoServiceProvider rsa, string name, byte[] pcRandom)
+        {
+            RSAParameters publicKey = rsa.ExportParameters(false);
+
+            return Utf8("MB1 pair\n"
+                + name.Replace("\n", " ") + "\n"
+                + Base64(publicKey.Modulus) + "\n"
+                + Base64(publicKey.Exponent) + "\n"
+                + Base64(Sha256(pcRandom)));
+        }
+
+        // The six digits both computers show.
+        static string Code(byte[] hash)
+        {
+            uint code = (uint)hash[0] << 24
+                | (uint)hash[1] << 16
+                | (uint)hash[2] << 8
+                | hash[3];
+
+            return (code % 1000000).ToString("D6");
         }
     }
 }

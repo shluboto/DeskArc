@@ -9,7 +9,8 @@ namespace MagicBridge
     {
         // the modifier values RegisterHotKey uses
         public const uint Alt = 1, Ctrl = 2, Shift = 4, Win = 8;
-        public readonly uint Mods, Vk;
+        public readonly uint Mods;
+        public readonly uint Vk;
 
         public Hotkey(uint mods, uint vk)
         {
@@ -18,6 +19,7 @@ namespace MagicBridge
         }
 
         public static readonly Hotkey Default = new Hotkey(0, 0x7F); // F16
+
         // what the dropdown offers; "Press a combination..." records anything else
         public static readonly Hotkey[] Choices =
         {
@@ -38,30 +40,34 @@ namespace MagicBridge
             if (vk >= 0x70 && vk <= 0x87) return "F" + (vk - 0x6F);
             if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
                 return ((char)vk).ToString();
+
             if (vk >= 0x60 && vk <= 0x69) return "Num " + (vk - 0x60);
-            string n;
-            return names.TryGetValue(vk, out n) ? n : "Key " + vk.ToString("X2");
+
+            string name;
+
+            return names.TryGetValue(vk, out name) ? name : "Key " + vk.ToString("X2");
         }
 
         // On an Apple keyboard Cmd counts as Ctrl and control as Win (see Settings), so
         // the Mac names come along.
         public override string ToString()
         {
-            string s = "";
-            if ((Mods & Ctrl) != 0) s += "Ctrl+";
-            if ((Mods & Win) != 0) s += "Win+";
-            if ((Mods & Alt) != 0) s += "Alt+";
-            if ((Mods & Shift) != 0) s += "Shift+";
-            return s + KeyName(Vk);
+            string modifiers = "";
+            if ((Mods & Ctrl) != 0) modifiers += "Ctrl+";
+            if ((Mods & Win) != 0) modifiers += "Win+";
+            if ((Mods & Alt) != 0) modifiers += "Alt+";
+            if ((Mods & Shift) != 0) modifiers += "Shift+";
+
+            return modifiers + KeyName(Vk);
         }
 
         public static Hotkey Parse(string text)
         {
             uint mods = 0;
-            string[] p = (text ?? "").Split('+');
-            for (int i = 0; i < p.Length - 1; i++)
+            string[] parts = (text ?? "").Split('+');
+            for (int i = 0; i < parts.Length - 1; i++)
             {
-                switch (p[i].Trim())
+                switch (parts[i].Trim())
                 {
                     case "Ctrl":
                         mods |= Ctrl;
@@ -79,9 +85,11 @@ namespace MagicBridge
                         return Default;
                 }
             }
-            string k = p[p.Length - 1].Trim();
+
+            string keyName = parts[parts.Length - 1].Trim();
             for (uint vk = 1; vk < 255; vk++)
-                if (KeyName(vk) == k) return new Hotkey(mods, vk);
+                if (KeyName(vk) == keyName) return new Hotkey(mods, vk);
+
             return Default;
         }
 
@@ -101,25 +109,30 @@ namespace MagicBridge
         {
             if (Vk == 0 || IsModifier(Vk))
                 return "Press a key, not only Ctrl, Alt, Shift or Win.";
+
             // F13-F24: nothing else uses them
             if (Vk >= 0x7C && Vk <= 0x87) return null;
             if ((Mods & (Ctrl | Win)) == 0)
                 return "Use F13-F19, or hold Cmd or control (Ctrl or Win) with the key, "
                     + "so it doesn't get in the way of typing.";
-            if (Mods == Ctrl
-                && (Vk == 'C'
-                    || Vk == 'V'
-                    || Vk == 'X'
-                    || Vk == 'Z'
-                    || Vk == 'A'
-                    || Vk == 'S'))
+
+            bool isEditingKey = Vk == 'C'
+                || Vk == 'V'
+                || Vk == 'X'
+                || Vk == 'Z'
+                || Vk == 'A'
+                || Vk == 'S';
+            if (Mods == Ctrl && isEditingKey)
                 return ToString() + " is needed for copying and saving.";
+
             return null;
         }
 
-        public override bool Equals(object o)
+        public override bool Equals(object other)
         {
-            return o is Hotkey && ((Hotkey)o).Mods == Mods && ((Hotkey)o).Vk == Vk;
+            return other is Hotkey
+                && ((Hotkey)other).Mods == Mods
+                && ((Hotkey)other).Vk == Vk;
         }
 
         public override int GetHashCode() { return (int)(Mods << 16 | Vk); }

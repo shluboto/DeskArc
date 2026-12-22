@@ -15,19 +15,20 @@ namespace MagicBridge
         public readonly string Version;
         readonly string[] lines;
 
-        Release(string[] l)
+        Release(string[] lines)
         {
-            lines = l;
-            Version = l[0].Trim();
+            this.lines = lines;
+            Version = lines[0].Trim();
         }
 
         public static Release Parse(string text)
         {
-            string[] l = text.Replace("\r", "").Split('\n');
-            Version v;
-            if (!System.Version.TryParse(l[0].Trim(), out v))
+            string[] lines = text.Replace("\r", "").Split('\n');
+            Version parsed;
+            if (!System.Version.TryParse(lines[0].Trim(), out parsed))
                 throw new InvalidDataException("the version file can't be read");
-            return new Release(l);
+
+            return new Release(lines);
         }
 
         public bool NewerThan(string version)
@@ -37,12 +38,14 @@ namespace MagicBridge
 
         public string HashOf(string file)
         {
-            foreach (string s in lines)
+            foreach (string line in lines)
             {
-                string[] p = s.Split(
-                    new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                if (p.Length == 2 && p[1] == file) return p[0].ToLowerInvariant();
+                string[] parts = line.Split(
+                    new char[] { ' ' },
+                    StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2 && parts[1] == file) return parts[0].ToLowerInvariant();
             }
+
             throw new InvalidDataException(file + " is missing in this release");
         }
 
@@ -50,20 +53,23 @@ namespace MagicBridge
         // isn't the one the release names.
         public byte[] Fetch(string file, Func<string, byte[]> get)
         {
-            byte[] b = get(Url.Replace("latest/download", "download/v" + Version) + file);
-            string h;
-            using (SHA256 s = new SHA256Managed())
-                h = BitConverter.ToString(s.ComputeHash(b))
+            string folder = Url.Replace("latest/download", "download/v" + Version);
+            byte[] data = get(folder + file);
+            string hash;
+            using (SHA256 sha = new SHA256Managed())
+                hash = BitConverter.ToString(sha.ComputeHash(data))
                     .Replace("-", "")
                     .ToLowerInvariant();
-            if (h != HashOf(file)) throw new InvalidDataException("the download is damaged");
-            return b;
+            if (hash != HashOf(file))
+                throw new InvalidDataException("the download is damaged");
+
+            return data;
         }
 
         public static byte[] Download(string url)
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            using (WebClient w = new WebClient()) return w.DownloadData(url);
+            using (WebClient client = new WebClient()) return client.DownloadData(url);
         }
     }
 }

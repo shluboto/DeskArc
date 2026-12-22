@@ -15,10 +15,10 @@ port=$((49200 + RANDOM % 10000))
 swift=(xcrun swiftc -swift-version 5 -profile-generate -profile-coverage-mapping)
 "${swift[@]}" -o "$tmp/server" \
   tests/mac/server/main.swift mac/{Link,Bridge,Radio}.swift &
-a=$!
+server_build=$!
 "${swift[@]}" -o "$tmp/unittests" \
   tests/mac/unit/main.swift mac/{Link,Bridge,Radio,Model,KeyBridge,Update,Hotkey}.swift &
-b=$!
+unit_build=$!
 mcs -debug -langversion:latest -r:System.Security.dll -out:"$tmp/tests.exe" \
   tests/windows/*.cs $(printf 'src/%s.cs ' "${win[@]}")
 
@@ -36,11 +36,12 @@ app "$tmp/good" 9.9.9 com.magicbridge.app
 app "$tmp/other" 9.9.9 com.example.other
 cp -R "$tmp/good" "$tmp/evil"
 echo >> "$tmp/evil/MagicBridge.app/Contents/Info.plist"
-for n in good evil other; do
-  aa archive -d "$tmp/$n" -o "$tmp/unit/$n.aar"
+for name in good evil other; do
+  aa archive -d "$tmp/$name" -o "$tmp/unit/$name.aar"
 done
-wait $a
-wait $b
+
+wait $server_build
+wait $unit_build
 
 LLVM_PROFILE_FILE="$tmp/server.profraw" "$tmp/server" "$tmp/data" $port > "$tmp/log" &
 server=$!
@@ -49,7 +50,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 0.2
 done
 LLVM_PROFILE_FILE="$tmp/unit.profraw" "$tmp/unittests" "$tmp/unit" > "$tmp/unit.log" 2>&1 &
-u=$!
+unit=$!
 ok=0
 mono --debug --profile=coverage:output="$tmp/win.xml" \
   "$tmp/tests.exe" "$tmp/data" $port "$tmp/log" \
@@ -57,7 +58,7 @@ mono --debug --profile=coverage:output="$tmp/win.xml" \
     ok=1
     tail -30 "$tmp/log"
   }
-wait $u || ok=1
+wait $unit || ok=1
 cat "$tmp/unit.log"
 wait $server || true
 
@@ -72,4 +73,11 @@ python3 tests/coverage.py "$tmp/win.xml" "$tmp/mac.json" $want $all "${win[*]}" 
     "$tmp/unittests" -object "$tmp/server" $sources \
   | grep -E "^ *[0-9]+\| +0\|" \
   || true
+
+# The Swift code's layout rules (AGENTS.md, "Code conventions"); CI installs SwiftLint.
+if command -v swiftlint > /dev/null; then
+  swiftlint lint --strict --quiet || { echo "SwiftLint found problems"; ok=1; }
+else
+  echo "SwiftLint is not installed: the Swift layout was not checked"
+fi
 exit $ok

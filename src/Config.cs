@@ -24,13 +24,15 @@ namespace MagicBridge
         public static void TakeOver(string old, string dir)
         {
             if (!Directory.Exists(old) || Directory.Exists(dir)) return;
+
             Directory.CreateDirectory(dir);
             string[] files = { "settings.ini", "switch.log", "brightness.log" };
-            foreach (string n in files)
+            foreach (string name in files)
             {
-                if (File.Exists(Path.Combine(old, n)))
-                    File.Copy(Path.Combine(old, n), Path.Combine(dir, n));
+                if (File.Exists(Path.Combine(old, name)))
+                    File.Copy(Path.Combine(old, name), Path.Combine(dir, name));
             }
+
             Directory.Delete(old, true);
         }
 
@@ -41,64 +43,84 @@ namespace MagicBridge
 
         public static Settings Load()
         {
-            Settings s = new Settings();
+            Settings settings = new Settings();
             Directory.CreateDirectory(Dir);
-            string f = Path.Combine(Dir, "settings.ini");
-            if (!File.Exists(f)) return s;
-            foreach (string line in File.ReadAllLines(f))
+            string file = Path.Combine(Dir, "settings.ini");
+            if (!File.Exists(file)) return settings;
+
+            foreach (string line in File.ReadAllLines(file))
             {
-                int i = line.IndexOf('=');
-                if (i < 1) continue;
-                string k = line.Substring(0, i), v = line.Substring(i + 1);
-                if (k == "Devices")
-                {
-                    Devices = v;
-                    continue;
-                }
-                if (k == "Mac")
-                {
-                    if (v.IndexOf('@') < 0) Mac = v;
-                    continue;
-                }
-                if (k == "MacKey")
-                {
-                    try
-                    {
-                        MacKey = ProtectedData.Unprotect(
-                            Convert.FromBase64String(v),
-                            null,
-                            DataProtectionScope.CurrentUser);
-                    }
-                    catch (Exception) { }
-                    continue;
-                }
-                FieldInfo p = typeof(Settings).GetField(k);
-                if (p == null || Array.IndexOf(Shown, k) < 0) continue;
-                try
-                {
-                    p.SetValue(s, p.FieldType.IsEnum
-                        ? Enum.Parse(p.FieldType, v)
-                        : Convert.ChangeType(v, p.FieldType));
-                }
-                catch (Exception) { }
+                int cut = line.IndexOf('=');
+                if (cut < 1) continue;
+                string key = line.Substring(0, cut);
+                string value = line.Substring(cut + 1);
+                if (!ReadConnection(key, value)) ReadSetting(settings, key, value);
             }
-            return s;
+
+            return settings;
         }
 
-        public static void Save(Settings s)
+        // The Mac, its key and its devices. False when the key is none of them.
+        static bool ReadConnection(string key, string value)
         {
-            List<string> l = new List<string>();
-            foreach (FieldInfo p in typeof(Settings).GetFields())
-                l.Add(p.Name + "=" + p.GetValue(s));
-            l.Add("Mac=" + Mac);
-            if (Devices != "") l.Add("Devices=" + Devices);
+            if (key == "Devices")
+            {
+                Devices = value;
+                return true;
+            }
+
+            if (key == "Mac")
+            {
+                if (value.IndexOf('@') < 0) Mac = value;
+                return true;
+            }
+
+            if (key != "MacKey") return false;
+
+            try
+            {
+                MacKey = ProtectedData.Unprotect(
+                    Convert.FromBase64String(value),
+                    null,
+                    DataProtectionScope.CurrentUser);
+            }
+            catch (Exception) { }
+
+            return true;
+        }
+
+        static void ReadSetting(Settings settings, string key, string value)
+        {
+            FieldInfo field = typeof(Settings).GetField(key);
+            if (field == null || Array.IndexOf(Shown, key) < 0) return;
+
+            try
+            {
+                field.SetValue(settings, field.FieldType.IsEnum
+                    ? Enum.Parse(field.FieldType, value)
+                    : Convert.ChangeType(value, field.FieldType));
+            }
+            catch (Exception) { }
+        }
+
+        public static void Save(Settings settings)
+        {
+            List<string> lines = new List<string>();
+            foreach (FieldInfo field in typeof(Settings).GetFields())
+                lines.Add(field.Name + "=" + field.GetValue(settings));
+
+            lines.Add("Mac=" + Mac);
+            if (Devices != "") lines.Add("Devices=" + Devices);
             if (MacKey.Length > 0)
             {
                 byte[] sealedKey = ProtectedData.Protect(
-                    MacKey, null, DataProtectionScope.CurrentUser);
-                l.Add("MacKey=" + Convert.ToBase64String(sealedKey));
+                    MacKey,
+                    null,
+                    DataProtectionScope.CurrentUser);
+                lines.Add("MacKey=" + Convert.ToBase64String(sealedKey));
             }
-            File.WriteAllLines(Path.Combine(Dir, "settings.ini"), l.ToArray());
+
+            File.WriteAllLines(Path.Combine(Dir, "settings.ini"), lines.ToArray());
         }
     }
 }

@@ -19,36 +19,37 @@ function Check($what, $ok) {
     }
 }
 
-function Wait-For($f) {
+function Wait-For($condition) {
     for ($i = 0; $i -lt 120; $i++) {
-        if (& $f) { return $true }
+        if (& $condition) { return $true }
         Start-Sleep -Milliseconds 500
     }
+
     $false
 }
 
 function Picture($name) {
-    $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
-    $p = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-    $g = [System.Drawing.Graphics]::FromImage($p)
-    $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-    $p.Save("$PWD\screenshots\$name.png")
-    $g.Dispose()
-    $p.Dispose()
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+    $graphics.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+    $bitmap.Save("$PWD\screenshots\$name.png")
+    $graphics.Dispose()
+    $bitmap.Dispose()
 }
 
-function Press($p) {
-    [void](New-Object -ComObject WScript.Shell).AppActivate($p.Id)
+function Press($process) {
+    [void](New-Object -ComObject WScript.Shell).AppActivate($process.Id)
     Start-Sleep -Milliseconds 500
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 }
 
 # Start-Process -Wait would also wait for the app that the installer starts.
 function Run-Setup($arguments) {
-    $q = Start-Process $setup $arguments -PassThru
-    $null = $q.Handle
-    if ($q.WaitForExit(90000)) {
-        $q.ExitCode
+    $process = Start-Process $setup $arguments -PassThru
+    $null = $process.Handle
+    if ($process.WaitForExit(90000)) {
+        $process.ExitCode
     } else {
         Picture 'stuck'
         'none, still running'
@@ -86,11 +87,11 @@ $source = Get-Content -Raw setup/ScrollDriver.cs
 $url = [regex]::Match($source, 'Url = "([^"]+)"').Groups[1].Value
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 Invoke-WebRequest -UseBasicParsing $url -OutFile dist/applewirelessmouse.sys
-$p = Start-Process $setup -PassThru
+$installer = Start-Process $setup -PassThru
 Start-Sleep 4
 Picture '1-install'
 
-Press $p
+Press $installer
 Check 'copied' (Wait-For { Test-Path $app })
 Start-Sleep 5
 Picture '2-driver'
@@ -101,7 +102,7 @@ Start-Sleep 8
 Picture '3-last-page'
 Check 'the app waits for Finish' (-not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
 
-Press $p
+Press $installer
 $running = { Get-Process MagicBridge -ErrorAction SilentlyContinue }
 Check 'the app runs after Finish' (Wait-For $running)
 Start-Sleep 6
@@ -162,8 +163,8 @@ $old = (Get-Process MagicBridge).Id
 $code = Run-Setup '/quiet'
 Check "quiet update, code $code" ($code -eq 0)
 Check 'new app runs' (Wait-For {
-    $n = Get-Process MagicBridge -ErrorAction SilentlyContinue
-    $n -and $n.Id -ne $old
+    $new = Get-Process MagicBridge -ErrorAction SilentlyContinue
+    $new -and $new.Id -ne $old
 })
 Check 'still off' ($null -eq (Value $run MagicBridge))
 

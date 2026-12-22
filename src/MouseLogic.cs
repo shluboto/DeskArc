@@ -21,72 +21,100 @@ namespace MagicBridge
         const int PerPixel = 6;    // 120 units = one wheel notch
         const int Step = 40;
 
-        public Settings S;
-        bool pressed, scrolling;
-        int ax, ay, travel;
+        public Settings Settings;
+        bool pressed;
+        bool scrolling;
+        int scrollX;
+        int scrollY;
+        int travel;
 
-        public MouseLogic(Settings s) { S = s; }
+        public MouseLogic(Settings settings) { Settings = settings; }
 
         public void Reset()
         {
-            pressed = scrolling = false;
-            ax = ay = travel = 0;
+            pressed = false;
+            scrolling = false;
+            scrollX = 0;
+            scrollY = 0;
+            travel = 0;
         }
 
         // dx/dy: movement since the current pointer position. Returns true to block the
         // original event.
         public bool Process(
-            MouseMsg m, int dx, int dy, int wheel, bool fnHeld, List<MouseOut> o)
+            MouseMsg message,
+            int dx,
+            int dy,
+            int wheel,
+            bool fnHeld,
+            List<MouseOut> output)
         {
-            int sign = S.ReverseScroll ? -1 : 1;
-            switch (m)
+            switch (message)
             {
                 case MouseMsg.RightDown:
-                    if (!S.RightDragScroll) return false;
+                    if (!Settings.RightDragScroll) return false;
                     Reset();
                     pressed = true;
                     return true;
                 case MouseMsg.RightUp:
                     if (!pressed) return false;
-                    if (!scrolling) o.Add(new MouseOut { Kind = MouseOutKind.RightClick });
+                    if (!scrolling) Add(output, MouseOutKind.RightClick, 0);
                     Reset();
                     return true;
                 case MouseMsg.Wheel:
                 case MouseMsg.HWheel:
-                    if (!S.ReverseScroll) return false;
-                    o.Add(new MouseOut
-                    {
-                        Kind = m == MouseMsg.Wheel ? MouseOutKind.Wheel : MouseOutKind.HWheel,
-                        Amount = -wheel
-                    });
+                    if (!Settings.ReverseScroll) return false;
+                    MouseOutKind kind = message == MouseMsg.Wheel
+                        ? MouseOutKind.Wheel
+                        : MouseOutKind.HWheel;
+                    Add(output, kind, -wheel);
                     return true;
                 case MouseMsg.Move:
-                    if (!pressed && !fnHeld)
-                    {
-                        ax = ay = 0;
-                        return false;
-                    }
-                    if (pressed && !scrolling)
-                    {
-                        travel += Math.Abs(dx) + Math.Abs(dy);
-                        if (travel < Threshold) return true;
-                        scrolling = true;
-                    }
-                    ax += dx * PerPixel;
-                    ay -= dy * PerPixel;
-                    if (Math.Abs(ay) >= Step && Math.Abs(ay) >= Math.Abs(ax))
-                    {
-                        o.Add(new MouseOut { Kind = MouseOutKind.Wheel, Amount = ay * sign });
-                        ax = ay = 0;
-                    }
-                    else if (Math.Abs(ax) >= Step)
-                    {
-                        o.Add(new MouseOut { Kind = MouseOutKind.HWheel, Amount = ax * sign });
-                        ax = ay = 0;
-                    }
-                    return true;
+                    return Move(dx, dy, fnHeld, output);
             }
+
             return false;
+        }
+
+        // Scrolls by the movement while the right button or Fn is held.
+        bool Move(int dx, int dy, bool fnHeld, List<MouseOut> output)
+        {
+            if (!pressed && !fnHeld)
+            {
+                scrollX = 0;
+                scrollY = 0;
+                return false;
+            }
+
+            if (pressed && !scrolling)
+            {
+                travel += Math.Abs(dx) + Math.Abs(dy);
+                if (travel < Threshold) return true;
+                scrolling = true;
+            }
+
+            int sign = Settings.ReverseScroll ? -1 : 1;
+            scrollX += dx * PerPixel;
+            scrollY -= dy * PerPixel;
+            if (Math.Abs(scrollY) >= Step && Math.Abs(scrollY) >= Math.Abs(scrollX))
+            {
+                Add(output, MouseOutKind.Wheel, scrollY * sign);
+                scrollX = 0;
+                scrollY = 0;
+            }
+            else if (Math.Abs(scrollX) >= Step)
+            {
+                Add(output, MouseOutKind.HWheel, scrollX * sign);
+                scrollX = 0;
+                scrollY = 0;
+            }
+
+            return true;
+        }
+
+        static void Add(List<MouseOut> output, MouseOutKind kind, int amount)
+        {
+            output.Add(new MouseOut { Kind = kind, Amount = amount });
         }
     }
 }
