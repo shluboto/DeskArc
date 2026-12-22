@@ -17,6 +17,7 @@ MagicBridge - Apple keyboard and mouse on Windows 11
 
    Cmd+C, V, Z ...        as on a Mac (Cmd works as Ctrl)
    Cmd+Tab                switch apps
+   control+Tab            next tab (with Shift: previous tab)
    Cmd+Space              Windows search
    Cmd+Q / Cmd+M          close / minimize window
    control                Windows key: alone = Start, control+E = Explorer,

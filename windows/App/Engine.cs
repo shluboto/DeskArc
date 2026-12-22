@@ -97,6 +97,7 @@ namespace MagicBridge
         bool physicalLAlt;
         bool fakeCtrlSwallowed;
         bool ctrlIsWinHeld;
+        bool ctrlTab; // Windows sees Ctrl instead of its own key until control is up
         List<Out> output;
         int scan; // of the key being handled
         char pendingAccent; // waits for the next key (US and UK: Option+E, I, N, U, `)
@@ -158,6 +159,7 @@ namespace MagicBridge
             physicalLAlt = false;
             fakeCtrlSwallowed = false;
             ctrlIsWinHeld = false;
+            ctrlTab = false;
             pendingAccent = '\0';
         }
 
@@ -347,6 +349,7 @@ namespace MagicBridge
             {
                 ctrlIsWinHeld = false;
                 if (windowsHeld.Contains(VK.LWin)) Mod(VK.LWin, false);
+                EndControlTab();
             }
             else
             {
@@ -355,6 +358,30 @@ namespace MagicBridge
             }
 
             return true;
+        }
+
+        // control+Tab switches tabs, as on a Mac. Ctrl stays down until control comes up, for
+        // apps that list the tabs while it is held.
+        void ControlTab()
+        {
+            if (!ctrlTab)
+            {
+                ctrlTab = true;
+                Tap(VK.Mask); // Mask: releasing the Windows key then opens no Start
+                Mod(VK.LWin, false);
+            }
+
+            if (!windowsHeld.Contains(VK.LCtrl)) Mod(VK.LCtrl, true);
+            Tap(VK.Tab);
+        }
+
+        void EndControlTab()
+        {
+            if (!ctrlTab) return;
+
+            ctrlTab = false;
+            bool releaseCtrl = cmdHeld.Count == 0 && windowsHeld.Contains(VK.LCtrl);
+            if (releaseCtrl) Mod(VK.LCtrl, false);
         }
 
         bool MacOption() { return Settings.MacOptionChars && Layout != Layout.Other; }
@@ -496,6 +523,16 @@ namespace MagicBridge
             }
 
             if (cmdHeld.Count > 0) return CmdCombo(key, repeat);
+
+            bool isControlTab = key == VK.Tab
+                && ctrlIsWinHeld
+                && Settings.MacShortcuts
+                && !windowsHeld.Contains(VK.LAlt);
+            if (isControlTab)
+            {
+                ControlTab();
+                return true;
+            }
 
             bool ctrl = windowsHeld.Contains(VK.LCtrl) || windowsHeld.Contains(VK.RCtrl);
             if (windowsHeld.Contains(VK.LAlt) && !ctrl) return OptionCombo(key);

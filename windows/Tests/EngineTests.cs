@@ -175,6 +175,24 @@ public class EngineTests
     }
 
     [Fact]
+    public void ControlTabSwitchesTabs()
+    {
+        T("+LCtrl +Tab", "+Mask -Mask -LWin +LCtrl +Tab -Tab");
+        T("+LCtrl +Tab -Tab", "block");
+        T("+LCtrl +Tab -Tab +Tab", "+Tab -Tab");
+        T("+LCtrl +Tab -Tab -LCtrl", "-LCtrl");
+        T("+LCtrl +Tab -Tab -LCtrl +LCtrl", "+LWin");
+        T("+LCtrl +LShift +Tab", "+Mask -Mask -LWin +LCtrl +Tab -Tab");
+        T("+LCtrl +Tab -Tab +LWin -LCtrl", "block");
+        T("+LCtrl +Tab -Tab +LWin -LWin", "-LCtrl");
+        T("+LCtrl +Tab -Tab +LWin -LWin +Tab", "+LCtrl +Tab -Tab");
+        T("+LCtrl +LWin +Tab", "pass");
+        T("+LCtrl +LAlt +Tab", "pass");
+        T("+LCtrl +Tab", "pass", settings => settings.ControlIsWin = false);
+        T("+LCtrl +Tab", "pass", settings => settings.MacShortcuts = false);
+    }
+
+    [Fact]
     public void OptionTypesTheMacCharacters()
     {
         T("+LAlt", "+LAlt");
