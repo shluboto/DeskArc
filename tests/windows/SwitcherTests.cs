@@ -208,6 +208,22 @@ static class SwitcherTests
         }));
         Idle(w);
 
+        // F16 on the Mac while the PC is busy: the PC refuses at once, so the Mac doesn't wait for nothing
+        w.Wait = delegate(int ms) { Thread.Sleep(ms == 700 ? 3000 : ms); };
+        from = File.ReadAllText(LogFile).Length;
+        w.ToMac();
+        Thread.Sleep(300);
+        DateTime pressed = DateTime.Now;
+        Flag("go");
+        bool refused = Check.Soon(delegate
+        {
+            return File.ReadAllText(LogFile).IndexOf("couldn't connect", from) > 0;
+        });
+        Check.Is("a switch while the PC is busy is refused at once",
+            refused && (DateTime.Now - pressed).TotalSeconds < 4);
+        Idle(w);
+        w.Wait = Thread.Sleep;
+
         Flag("ping");
         string ping = Path.Combine(dir, "ping.txt");
         Check.Is("the Mac tests the connection", Check.Soon(delegate
