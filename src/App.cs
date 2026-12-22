@@ -109,7 +109,7 @@ namespace MagicBridge
             timer.Interval = 3000; timer.Tick += delegate { Look(); Refresh(); if (!keyTaken) TakeSwitchKey(); }; timer.Start();
             EventWaitHandle again = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowSettingsEvent);
             Thread wait = new Thread(delegate() { while (again.WaitOne()) ui.Post(delegate { ShowSettings(); }, null); }); wait.IsBackground = true; wait.Start();
-            SystemEvents.UserPreferenceChanged += delegate { ui.Post(delegate { tray.Icon = MakeIcon(active); }, null); }; // light or dark taskbar
+            SystemEvents.UserPreferenceChanged += delegate { ui.Post(delegate { ShowIcon(); }, null); }; // light or dark taskbar
             SystemEvents.SessionSwitch += OnSession; SystemEvents.PowerModeChanged += OnPower;
         }
 
@@ -148,6 +148,7 @@ namespace MagicBridge
         {
             List<RawDevice> all = Native.AppleDevices();
             present = Native.Present(all, 1); mousePresent = Native.Present(all, 0);
+            if (special != null) special.See(all);
             if (mousePresent) RepairScroll();
         }
 
@@ -202,7 +203,7 @@ namespace MagicBridge
                     foreach (string dev in bt.GetSubKeyNames())
                     {
                         if (dev.IndexOf("00001124", StringComparison.OrdinalIgnoreCase) < 0 ||
-                            !System.Text.RegularExpressions.Regex.IsMatch(dev, "PID&(0323|0269|0310|030D)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                            !System.Text.RegularExpressions.Regex.IsMatch(dev, "VID&(0001004C|000205AC|05AC|004C).*PID&(0323|0269|0310|030D)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
                         using (RegistryKey d = bt.OpenSubKey(dev))
                             foreach (string inst in d.GetSubKeyNames())
                                 try
@@ -211,7 +212,8 @@ namespace MagicBridge
                                     {
                                         string[] f = i == null ? null : i.GetValue("LowerFilters") as string[];
                                         System.Text.RegularExpressions.Match a = System.Text.RegularExpressions.Regex.Match(inst, "&([0-9A-F]{12})_", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-                                        if (i != null && (f == null || Array.IndexOf(f, "applewirelessmouse") < 0)) return a.Success ? Address.Parse(a.Groups[1].Value) : ulong.MaxValue;
+                                        // Windows keeps the entries of mice that left; only one that is here counts, as the setup sees it.
+                                        if (i != null && (f == null || Array.IndexOf(f, "applewirelessmouse") < 0) && Native.DevicePresent("BTHENUM\\" + dev + "\\" + inst)) return a.Success ? Address.Parse(a.Groups[1].Value) : ulong.MaxValue;
                                     }
                                 }
                                 catch (Exception) { }
@@ -232,7 +234,7 @@ namespace MagicBridge
                     int id = w.ToInt32(), dx = 0, dy = 0;
                     MouseMsg m = id == 0x200 ? MouseMsg.Move : id == 0x204 ? MouseMsg.RightDown : id == 0x205 ? MouseMsg.RightUp
                         : id == 0x20A ? MouseMsg.Wheel : id == 0x20E ? MouseMsg.HWheel : MouseMsg.Other;
-                    if (m == MouseMsg.Move) { Native.POINT p; Native.GetCursorPos(out p); dx = k.x - p.x; dy = k.y - p.y; }
+                    if (m == MouseMsg.Move) { Native.POINT p; Native.GetPhysicalCursorPos(out p); dx = k.x - p.x; dy = k.y - p.y; } // the hook's point is in screen pixels, also with display scaling
                     List<MouseOut> o = new List<MouseOut>();
                     bool block = mouse.Process(m, dx, dy, (short)(k.mouseData >> 16), active && engine.FnHeld, o);
                     if (o.Count > 0) Native.SendMouse(o);
@@ -258,14 +260,23 @@ namespace MagicBridge
             if (now != active || tray.Icon == null)
             {
                 if (active) ReleaseAll();
-                active = now; tray.Icon = MakeIcon(active);
+                active = now; ShowIcon();
             }
             UpdateMouseHook(false);
             tray.Text = "MagicBridge: " + (active ? "on" : !s.Enabled ? "off" : "waiting for Apple keyboard");
         }
 
         // White on a dark taskbar, black on a light one; grey while switched off.
-        static Icon MakeIcon(bool on)
+        // Each drawn icon holds a Windows handle: the previous one is given back, or a long-running app runs out of them.
+        Icon icon; IntPtr iconHandle;
+        void ShowIcon()
+        {
+            Icon old = icon; IntPtr oldHandle = iconHandle;
+            icon = MakeIcon(active, out iconHandle); tray.Icon = icon;
+            if (old != null) { old.Dispose(); Native.DestroyIcon(oldHandle); }
+        }
+
+        static Icon MakeIcon(bool on, out IntPtr handle)
         {
             bool light = false;
             try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")) light = k != null && 1.Equals(k.GetValue("SystemUsesLightTheme")); }
@@ -273,7 +284,7 @@ namespace MagicBridge
             using (Bitmap b = new Bitmap(32, 32))
             {
                 using (Graphics g = Graphics.FromImage(b)) Glyph.Draw(g, 32, !on ? Color.Gray : light ? Color.Black : Color.White);
-                return Icon.FromHandle(b.GetHicon());
+                handle = b.GetHicon(); return Icon.FromHandle(handle);
             }
         }
 

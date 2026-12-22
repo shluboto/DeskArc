@@ -21,6 +21,7 @@ namespace MagicBridge
             Call(s, "Connect"); return Call(s, "GetFolder", "\\");
         }
 
+        static object Get(object o, string name) { return o.GetType().InvokeMember(name, BindingFlags.GetProperty, null, o, null); }
         public static bool Exists() { try { return Call(Folder(), "GetTask", Name) != null; } catch (Exception) { return false; } }
         public static void Run() { Call(Call(Folder(), "GetTask", Name), "Run", new object[] { null }); }
 
@@ -29,11 +30,16 @@ namespace MagicBridge
         {
             try
             {
-                object task = Call(Folder(), "GetTask", Name); Call(task, "Run", new object[] { null });
+                // Done once it ran: seen running, or a newer last run time. Right after Run it may still be queued (not yet running).
+                object task = Call(Folder(), "GetTask", Name); object before = Get(task, "LastRunTime"); bool ran = false;
+                Call(task, "Run", new object[] { null });
                 for (int t = 0; t < ms; t += 100)
                 {
                     System.Threading.Thread.Sleep(100);
-                    if ((int)task.GetType().InvokeMember("State", BindingFlags.GetProperty, null, task, null) != 4) return true; // 4 = running
+                    task = Call(Folder(), "GetTask", Name);
+                    bool running = (int)Get(task, "State") == 4; // 4 = running
+                    ran |= running || !Equals(Get(task, "LastRunTime"), before);
+                    if (ran && !running) return true;
                 }
             }
             catch (Exception) { }

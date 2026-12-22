@@ -15,16 +15,19 @@ namespace MagicBridge
 
         readonly HashSet<string> seen = new HashSet<string>();
         readonly Dictionary<IntPtr, string> names = new Dictionary<IntPtr, string>();
+        readonly HashSet<uint> registered = new HashSet<uint>();
 
-        // Listens to every collection of the Apple devices that isn't an ordinary keyboard or mouse.
-        public SpecialKeys()
+        public SpecialKeys() { CreateHandle(new CreateParams()); See(Native.AppleDevices()); }
+
+        // Listens to every collection of the Apple devices that isn't an ordinary keyboard or mouse. Called again with each look at
+        // the devices, as a keyboard back from the Mac comes with a new handle and perhaps none was there when the app started.
+        public void See(List<RawDevice> all)
         {
-            CreateHandle(new CreateParams());
             List<RAWINPUTDEVICE> want = new List<RAWINPUTDEVICE>();
-            foreach (RawDevice d in Native.AppleDevices())
+            foreach (RawDevice d in all)
             {
                 names[d.Handle] = Native.ShortId(d.Name);
-                if (d.Type == 2 && d.Page != 0 && !want.Exists(delegate(RAWINPUTDEVICE w) { return w.Page == d.Page && w.Usage == d.Usage; }))
+                if (d.Type == 2 && d.Page != 0 && registered.Add(((uint)d.Page << 16) | d.Usage))
                     want.Add(new RAWINPUTDEVICE { Page = d.Page, Usage = d.Usage, Flags = 0x100, Target = Handle }); // 0x100: also in the background
             }
             if (want.Count > 0) RegisterRawInputDevices(want.ToArray(), (uint)want.Count, (uint)Marshal.SizeOf(typeof(RAWINPUTDEVICE)));

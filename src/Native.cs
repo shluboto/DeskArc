@@ -21,7 +21,7 @@ namespace MagicBridge
         public struct MSLLHOOKSTRUCT { public int x, y, mouseData, flags, time; public IntPtr dwExtraInfo; }
         [StructLayout(LayoutKind.Sequential)]
         public struct POINT { public int x, y; }
-        [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] public static extern bool GetPhysicalCursorPos(out POINT p);
         [StructLayout(LayoutKind.Sequential)]
         struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
         [StructLayout(LayoutKind.Sequential)]
@@ -69,11 +69,18 @@ namespace MagicBridge
             string cls = c.ToString();
             if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd") return false;
             RECT r; MONITORINFO mi = new MONITORINFO(); mi.size = Marshal.SizeOf(typeof(MONITORINFO));
+            if ((GetWindowLong(h, -16) & 0x01C00000) == 0x01C00000) return false; // WS_MAXIMIZE with a title bar: an ordinary maximized window
             if (!GetWindowRect(h, out r) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
             return fsLast = r.l <= mi.mon.l && r.t <= mi.mon.t && r.r >= mi.mon.r && r.b >= mi.mon.b;
         }
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
         [DllImport("user32.dll")] static extern IntPtr GetKeyboardLayout(uint t);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr p, int flags, StringBuilder name, ref int size);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint node, string id, int flags);
+        public static bool DevicePresent(string id) { uint node; return CM_Locate_DevNodeW(out node, id, 0) == 0; } // flags 0: present only
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
         [DllImport("user32.dll")] public static extern bool LockWorkStation();
         [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
@@ -188,19 +195,54 @@ namespace MagicBridge
             if (c != "Chrome_WidgetWin_1") return Place.Other; // also used by apps such as VS Code, so the program decides
             try
             {
+                // Runs inside the keyboard hook, which Windows drops when it is slow: ask for this one process only.
                 uint pid; GetWindowThreadProcessId(h, out pid);
-                using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById((int)pid))
-                    return Array.IndexOf(new string[] { "chrome", "msedge", "brave", "opera", "vivaldi" }, p.ProcessName.ToLowerInvariant()) >= 0 ? Place.Browser : Place.Other;
+                IntPtr p = OpenProcess(0x1000, false, pid); if (p == IntPtr.Zero) return Place.Other; // PROCESS_QUERY_LIMITED_INFORMATION
+                try
+                {
+                    StringBuilder b = new StringBuilder(1024); int n = b.Capacity;
+                    if (!QueryFullProcessImageName(p, 0, b, ref n)) return Place.Other;
+                    string name = System.IO.Path.GetFileNameWithoutExtension(b.ToString()).ToLowerInvariant();
+                    return Array.IndexOf(new string[] { "chrome", "msedge", "brave", "opera", "vivaldi" }, name) >= 0 ? Place.Browser : Place.Other;
+                }
+                finally { CloseHandle(p); }
             }
             catch (Exception) { return Place.Other; }
         }
 
-        // The layout of the window in front. Swiss German has a Mac layout of its own, so it isn't German here.
+        // The keyboard layout of the window in front. Swiss German has a Mac layout of its own, so it isn't German here.
+        // A layout handle holds the input language (low word) and the keyboard (high word): English with a German keyboard is German.
         public static Layout KeyboardLayout()
         {
-            long id = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero)).ToInt64() & 0xFFFF;
+            long hkl = GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero)).ToInt64();
+            int id = (int)(hkl >> 16) & 0xFFFF;
+            if ((id & 0xF000) == 0xF000) id = VariantBase(id & 0x0FFF); // a variant such as US International: the keyboard it is based on
             return id == 0x0407 || id == 0x0C07 ? Layout.German : id == 0x0409 ? Layout.US : id == 0x0809 ? Layout.UK
                  : id == 0x0807 ? Layout.SwissGerman : id == 0x040C ? Layout.French : Layout.Other;
+        }
+
+        static readonly Dictionary<int, int> variants = new Dictionary<int, int>();
+        static int VariantBase(int layoutId)
+        {
+            lock (variants)
+            {
+                int b;
+                if (variants.TryGetValue(layoutId, out b)) return b;
+                b = 0;
+                try
+                {
+                    using (Microsoft.Win32.RegistryKey all = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"))
+                        foreach (string klid in all.GetSubKeyNames())
+                            using (Microsoft.Win32.RegistryKey k = all.OpenSubKey(klid))
+                            {
+                                string v = k.GetValue("Layout Id") as string;
+                                if (v != null && Convert.ToInt32(v, 16) == layoutId) { b = Convert.ToInt32(klid, 16) & 0xFFFF; break; }
+                            }
+                }
+                catch (Exception) { }
+                variants[layoutId] = b;
+                return b;
+            }
         }
 
         // ---- Apple devices ----
@@ -250,9 +292,9 @@ namespace MagicBridge
         {
             try { System.IO.File.AppendAllText(System.IO.Path.Combine(Config.Dir, "brightness.log"), DateTime.Now.ToString("s") + " " + s + Environment.NewLine); } catch (Exception) { }
         }
-        static void ChangeBrightness(int delta)
+        static void ChangeBrightness(int delta) { Interlocked.Add(ref pending, delta); WorkBrightness(); }
+        static void WorkBrightness()
         {
-            Interlocked.Add(ref pending, delta);
             if (Interlocked.Exchange(ref working, 1) == 1) return;
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -268,7 +310,7 @@ namespace MagicBridge
                         if (!told && NoBrightness != null) { told = true; NoBrightness(); }
                     }
                 } }
-                finally { Interlocked.Exchange(ref working, 0); }
+                finally { Interlocked.Exchange(ref working, 0); if (Interlocked.CompareExchange(ref pending, 0, 0) != 0) WorkBrightness(); } // a step that came in meanwhile
             });
         }
 
