@@ -27,10 +27,12 @@ jobs:
         working-directory: mac
         run: |
           bin=$(swift build --show-bin-path --enable-code-coverage)
+          # The test bundle's name depends on the Xcode version.
+          bundle=$(echo "$bin"/*.xctest)
+          tests="$bundle/Contents/MacOS/$(basename "$bundle" .xctest)"
           xcrun llvm-profdata merge -o "$bin/codecov/all.profdata" "$bin"/codecov/*.profraw
           xcrun llvm-cov export -summary-only -instr-profile "$bin/codecov/all.profdata" \
-            "$bin/MagicBridgeCoreTests.xctest/Contents/MacOS/MagicBridgeCoreTests" \
-            -object "$bin/TestServer" \
+            "$tests" -object "$bin/TestServer" \
             Sources/MagicBridgeCore/{Bridge,Link,Model,KeyBridge,Update,Hotkey}.swift \
             | jq -e '.data[0].totals.lines.percent | (., . >= 98)'
       - name: Windows installer
