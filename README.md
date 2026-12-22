@@ -60,7 +60,7 @@ devices. GitHub runs it for every change, then installs, updates and removes the
    under System Settings > Privacy & Security > Open Anyway. A welcome window shows the next steps; then choose your
    keyboard and mouse in the Settings window.
 3. **Connect them:** leave the Settings window open. On the PC, choose Settings > Connect to Mac in the MagicBridge menu. Both
-   computers show the same code: click Allow on the Mac.
+   computers show the same code: click Allow on the Mac, then Yes on the PC.
 
 KeyBridge is the name this app had before. Both installers replace it and keep your settings. Update both computers, because
 the old and the new version can't talk to each other.

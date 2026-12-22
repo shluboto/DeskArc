@@ -57,11 +57,18 @@ namespace MagicBridge
             {
                 try
                 {
+                    string shown = "";
                     byte[] key = Link.Pair(host, Environment.MachineName, delegate(string c)
                     {
-                        Back(delegate { list.Visible = false; code.Visible = true; code.Text = c.Substring(0, 3) + " " + c.Substring(3); text.Text = "Does the Mac show the same code? Then click Allow on the Mac."; });
+                        shown = c.Substring(0, 3) + " " + c.Substring(3);
+                        Back(delegate { list.Visible = false; code.Visible = true; code.Text = shown; text.Text = "Does the Mac show the same code? Then click Allow on the Mac."; });
                     });
-                    Back(delegate { connected(host, key); Close(); });
+                    // Only the Mac's user saw both codes so far: something else in the network could have answered as "the Mac".
+                    Back(delegate
+                    {
+                        if (MessageBox.Show(this, "Did the Mac show the code " + shown + "?", "MagicBridge", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) { connected(host, key); Close(); }
+                        else { code.Visible = false; list.Visible = true; text.Text = "Not connected, as the codes differ. Try again; if it happens again, something else in your network answers as the Mac."; again.Enabled = go.Enabled = true; }
+                    });
                 }
                 catch (Exception e) { Back(delegate { code.Visible = false; list.Visible = true; text.Text = "Not connected: " + e.Message + "."; again.Enabled = go.Enabled = true; }); }
             });

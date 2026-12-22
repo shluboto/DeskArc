@@ -54,19 +54,24 @@ struct MacRadio: Radio {
             if let d = IOBluetoothDevice(addressString: a), d.responds(to: remove) { _ = d.perform(remove) }
         }
     }
+    // IOBluetooth is used on the main thread, but the waiting happens on the calling thread, so the menu and Settings stay usable.
     func pair(_ a: String) -> Int32 {
-        onMain {
-            guard let d = IOBluetoothDevice(addressString: a), let p = IOBluetoothDevicePair(device: d) else { return -1 }
-            // macOS removes a pairing a moment after it was asked to: until then the device still counts as paired.
-            let gone = Date().addingTimeInterval(3)
-            while d.isPaired() && Date() < gone { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
-            let w = Pairing(); p.delegate = w
-            let r = p.start(); if r != 0 { return r }
-            // Only the device's own pairing counts: a finished message may belong to another device's pairing.
-            let end = Date().addingTimeInterval(30)
-            while !d.isPaired() && !(w.finished && w.result != 0) && Date() < end { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
-            if d.isPaired() { return 0 }
-            p.stop(); return withExtendedLifetime(w) { w.finished ? w.result : -1 }
+        guard let dp = onMain({ () -> (IOBluetoothDevice, IOBluetoothDevicePair)? in
+            guard let d = IOBluetoothDevice(addressString: a), let p = IOBluetoothDevicePair(device: d) else { return nil }
+            return (d, p)
+        }) else { return -1 }
+        let (d, p) = dp, w = Pairing()
+        // macOS removes a pairing a moment after it was asked to: until then the device still counts as paired.
+        wait(3) { !d.isPaired() }
+        let r = onMain { p.delegate = w; return p.start() }; if r != 0 { return r }
+        // Only the device's own pairing counts: a finished message may belong to another device's pairing.
+        wait(30) { d.isPaired() || (w.finished && w.result != 0) }
+        return onMain { if d.isPaired() { return 0 }; p.stop(); return withExtendedLifetime(w) { w.finished ? w.result : -1 } }
+    }
+    private func wait(_ seconds: TimeInterval, until done: @escaping () -> Bool) {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end && !onMain(done) {
+            if Thread.isMainThread { RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) } else { Thread.sleep(forTimeInterval: 0.1) }
         }
     }
 }

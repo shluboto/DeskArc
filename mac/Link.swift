@@ -24,7 +24,14 @@ private func aes(_ op: Int, _ key: Data, _ iv: Data, _ input: Data) throws -> Da
 // One TCP connection with length-prefixed messages.
 private final class Wire {
     let fd: Int32
-    init(_ fd: Int32) { self.fd = fd; timeout(10) }
+    init(_ fd: Int32) {
+        self.fd = fd; timeout(10)
+        // A PC that sleeps or left the network without closing is noticed in seconds, not when macOS gives up retrying (minutes).
+        var drop: Int32 = 10; setsockopt(fd, IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &drop, 4)
+    }
+    // A connection is a stranger until it proved the key (or pairs, which the Mac's user answers): see LinkServer.start.
+    private let gate = NSLock(); private var settled = false
+    func settle() -> Bool { gate.lock(); defer { gate.unlock() }; if settled { return false }; settled = true; return true }
     func timeout(_ s: Int) { for o in [SO_RCVTIMEO, SO_SNDTIMEO] { var t = timeval(tv_sec: s, tv_usec: 0); setsockopt(fd, SOL_SOCKET, o, &t, socklen_t(MemoryLayout<timeval>.size)) } }
 
     func write(_ d: Data) throws {
@@ -56,7 +63,7 @@ final class LinkServer {
     // Asks the user on this Mac whether the PC shows the same code. Only called while `pairing` is on.
     let allow: (_ pc: String, _ code: String) -> Bool
     private let lock = NSLock()
-    private var open = false, asking = false, connections = 0
+    private var open = false, asking = false, connections = 0, strangers = 0
 
     init(dir: URL, name: String, allow: @escaping (String, String) -> Bool, handle: @escaping (String, (String) -> Bool) -> Void) {
         keyFile = dir.appendingPathComponent("pc.key"); self.name = name; self.allow = allow; self.handle = handle
@@ -81,16 +88,22 @@ final class LinkServer {
             while true {
                 let c = accept(s, nil, nil)
                 if c < 0 { Thread.sleep(forTimeInterval: 0.2); continue }
-                lock.lock(); let full = connections >= 32; if !full { connections += 1 }; lock.unlock()
+                // Strangers get 16 of the 32 places and 15 s to prove the key, so others in the network can't crowd out the PC.
+                lock.lock(); let full = connections >= 32 || strangers >= 16; if !full { connections += 1; strangers += 1 }; lock.unlock()
                 if full { close(c); continue }
+                let w = Wire(c)
+                DispatchQueue.global().asyncAfter(deadline: .now() + 15) { [self] in if w.settle() { known(); shutdown(c, SHUT_RDWR) } }
                 Thread.detachNewThread { [self] in
-                    try? serve(Wire(c)); close(c)
+                    try? serve(w)
+                    if w.settle() { known() }; close(c)
                     lock.lock(); connections -= 1; lock.unlock()
                 }
             }
         }
         return true
     }
+
+    private func known() { lock.lock(); strangers -= 1; lock.unlock() }
 
     private func serve(_ w: Wire) throws {
         let first = try w.read(max: 4096)
@@ -107,6 +120,7 @@ final class LinkServer {
         lock.lock(); let free = open && !asking; if free { asking = true }; lock.unlock()
         guard free else { return try w.write(Data("no\nopen Settings in the MagicBridge menu on the Mac first".utf8)) }
         defer { lock.lock(); asking = false; lock.unlock() }
+        if w.settle() { known() } // the Mac's user answers it, which may take a while
         guard let n = Data(base64Encoded: f[2]), n.count == 256, let e = Data(base64Encoded: f[3]), let promise = Data(base64Encoded: f[4]) else { throw Broken() }
         let k = random(32)
         let second = Data((random(32).base64EncodedString() + "\n" + (try encrypt(k, n, e)).base64EncodedString()).utf8)
@@ -115,9 +129,12 @@ final class LinkServer {
         guard same(sha(np), promise) else { throw Broken() } // the PC may not choose its number after seeing this Mac's
         let h = sha(sha(first) + sha(second) + np)
         let code = String(format: "%06d", h.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) } % 1_000_000)
+        let asked = Date()
         guard allow(String(f[1].prefix(60)), code) else { return try w.write(Data("no".utf8)) }
-        try save(k)
+        // The PC waits 180 s for the answer, and the key counts only once it has it: otherwise the old pairing would be lost.
+        guard Date().timeIntervalSince(asked) < 170 else { throw Broken() }
         try w.write(Data(("ok\n" + hmac(k, Data("paired".utf8), h).base64EncodedString()).utf8))
+        try save(k)
     }
 
     private func encrypt(_ k: Data, _ n: Data, _ e: Data) throws -> Data {
@@ -140,6 +157,7 @@ final class LinkServer {
         func derive(_ s: String) -> Data { hmac(k, Data(s.utf8), both) }
         try w.write(Data((ns.base64EncodedString() + "\n" + derive("server").base64EncodedString()).utf8))
         guard same(try w.read(max: 64), derive("client")) else { throw Broken() }
+        if w.settle() { known() }
 
         let frame = try w.read(max: 1 << 20)
         guard frame.count >= 64, same(Data(frame.suffix(32)), hmac(derive("c-mac"), count(0), Data(frame.dropLast(32)))) else { throw Broken() }

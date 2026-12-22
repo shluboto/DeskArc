@@ -6,6 +6,7 @@ let appVersion = "2.9.8"
 final class Bridge {
     let dir: URL, radio: Radio, cabled: () -> [String], tell: (String) -> Void
     var ackWait = 130.0, grabWait = 75.0, giveWait = 20.0
+    var keyName = "F16" // the switch key, as messages name it
     private let lock = NSLock()
     private var owner = 0, switching = false
     private var take: (id: String, held: [String])?, ack: String?, lastSeen = Date.distantPast
@@ -78,7 +79,7 @@ final class Bridge {
         guard s == "READY" else { return say("Not ready: \(s).") }
         guard pcOnline else { return say("The PC isn't reachable. Nothing was changed.") }
         let cable = cabled()
-        guard cable.isEmpty else { return say("Unplug the cable first (\(cable.joined(separator: " and "))), then press F16 again. Nothing was changed.") }
+        guard cable.isEmpty else { return say("Unplug the cable first (\(cable.joined(separator: " and "))), then press \(keyName) again. Nothing was changed.") }
         let have = Set(radio.paired().map { $0.address.lowercased() })
         let held = devices.filter { have.contains(address($0).lowercased()) }, mine = held.map(address)
         guard !mine.isEmpty else { return say("Keyboard and mouse aren't on this Mac. Nothing was changed.") }

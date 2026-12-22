@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         if let saved = UserDefaults.standard.string(forKey: "switchKey"), let k = Hotkey(saved: saved) { model.key = k; model.keyName = UserDefaults.standard.string(forKey: "switchKeyName") ?? k.name() }
+        bridge.keyName = model.keyName
         model.setKey = { [weak self] k, name in self?.setKey(k, name) }
         model.bringHere = { [weak self] in self?.bringHere() }; model.copyReport = { [weak self] in self?.report() }; model.showLog = { [weak self] in self?.showLog() }
         model.pauseKey = { [weak self] pause in guard let self else { return }; if pause { self.unregisterKey() } else { _ = self.registerKey(self.model.key) } }
@@ -103,7 +104,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 try Update.install(try r.fetch("MagicBridge.aar", Release.download), version: r.version, over: app)
                 onMain {
                     let c = NSWorkspace.OpenConfiguration(); c.createsNewApplicationInstance = true
-                    NSWorkspace.shared.openApplication(at: app, configuration: c) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
+                    NSWorkspace.shared.openApplication(at: app, configuration: c) { _, error in
+                        DispatchQueue.main.async { [self] in
+                            if error == nil { NSApp.terminate(nil) } // the new version runs: this old one goes
+                            else { alert("The new version didn't start", "Open MagicBridge from Applications. Until then this version keeps running.") }
+                        }
+                    }
                 }
             } catch {
                 onMain { [self] in alert("The update didn't work", "\(error.localizedDescription)\n\nYou can also download it from github.com/shluboto/MagicBridge/releases.") }
@@ -164,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     private func registerKey(_ k: Hotkey) -> Bool {
         unregisterKey()
-        return RegisterEventHotKey(k.code, k.mods, EventHotKeyID(signature: OSType(0x4D425247), id: 1), GetApplicationEventTarget(), 0, &hotKey) == noErr
+        return RegisterEventHotKey(k.code, k.mods, EventHotKeyID(signature: OSType(0x4D425247), id: 1), GetApplicationEventTarget(), OptionBits(kEventHotKeyExclusive), &hotKey) == noErr // exclusive: a key another app holds is reported
     }
     private func unregisterKey() { if let h = hotKey { UnregisterEventHotKey(h); hotKey = nil } }
 
@@ -173,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let p = k.problem { return p }
         guard registerKey(k) else { _ = registerKey(model.key); return "\(name) is already used by another app." }
         UserDefaults.standard.set(k.saved, forKey: "switchKey"); UserDefaults.standard.set(name, forKey: "switchKeyName")
-        buildMenu(); return nil
+        bridge.keyName = name; buildMenu(); return nil
     }
 }
 
