@@ -6,7 +6,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using MagicBridge;
@@ -28,7 +30,28 @@ static class ScrollDriver
 
     static void Log(string s)
     {
-        try { Directory.CreateDirectory(Data); File.AppendAllText(LogFile, DateTime.Now.ToString("s") + " " + s + Environment.NewLine); } catch (Exception) { }
+        try { if (SafeData()) File.AppendAllText(LogFile, DateTime.Now.ToString("s") + " " + s + Environment.NewLine); } catch (Exception) { }
+    }
+
+    // This runs as SYSTEM, and standard users may create folders in ProgramData: a folder they prepared (or a link to another
+    // place) is replaced by one only administrators can change.
+    static bool SafeData()
+    {
+        DirectoryInfo d = new DirectoryInfo(Data);
+        if (d.Exists)
+        {
+            bool link = (d.Attributes & FileAttributes.ReparsePoint) != 0;
+            SecurityIdentifier owner = link ? null : d.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+            if (!link && owner != null && (owner.IsWellKnown(WellKnownSidType.LocalSystemSid) || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid))) return true;
+            if (link) d.Delete(); else d.Delete(true); // deleting a link leaves where it points alone
+        }
+        DirectorySecurity s = new DirectorySecurity(); s.SetAccessRuleProtection(true, false);
+        InheritanceFlags all = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
+        s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
+        s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute, all, PropagationFlags.None, AccessControlType.Allow));
+        Directory.CreateDirectory(Data, s);
+        return true;
     }
 
     static string Hash(byte[] b) { using (SHA256 h = new SHA256Managed()) return BitConverter.ToString(h.ComputeHash(b)).Replace("-", ""); }
@@ -106,7 +129,7 @@ static class ScrollDriver
     public static void Repair()
     {
         if (!FileOk()) { Log("repair: driver missing"); return; }
-        try { File.Delete(Path.Combine(Data, "mice.txt")); } catch (Exception) { } // left by versions that wrote the filter ahead
+        try { if (SafeData()) File.Delete(Path.Combine(Data, "mice.txt")); } catch (Exception) { } // left by versions that wrote the filter ahead
         foreach (string id in Mice())
             if (!Here(id)) { if (RemoveFilter(id)) Log("repair: filter removed, mouse not here: " + id); }
             else if (AddFilter(id)) { Log("repair: filter added: " + id); try { Restart(id); Log("repair: mouse restarted"); } catch (Exception e) { Log("repair: restart failed: " + e.Message); } }

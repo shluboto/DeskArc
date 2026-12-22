@@ -36,7 +36,14 @@ static class Setup
         try
         {
             if (a == "/driver") return ScrollDriver.Install(Self, args.Length > 1 ? args[1] : null) ? RestartNeeded : 0;
-            if (a == "/driver-remove") { ScrollDriver.Remove(); return 0; }
+            if (a == "/driver-remove")
+            {
+                ScrollDriver.Remove();
+                string dir = Path.GetDirectoryName(Self); // the uninstall copy: gone with the restart (needs admin rights, so it is done here)
+                if (Path.GetFileName(dir).StartsWith("MagicBridge-") && dir.StartsWith(Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                { MoveFileEx(Self, null, 4); MoveFileEx(dir, null, 4); } // 4: MOVEFILE_DELAY_UNTIL_REBOOT
+                return 0;
+            }
             if (a == "/repair") { ScrollDriver.Repair(); return 0; }
         }
         catch (Exception e) { MessageBox.Show("The scroll driver: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed; }
@@ -44,8 +51,9 @@ static class Setup
         if (Array.IndexOf(args, "/quiet") >= 0) return Quiet(a == "/uninstall");
         if (a == "/uninstall" && Self.StartsWith(Dest, StringComparison.OrdinalIgnoreCase))
         {
-            string copy = Path.Combine(Path.GetTempPath(), "MagicBridge-Uninstall.exe"); // a running program can't delete its own folder
-            File.Copy(Self, copy, true); Process.Start(copy, "/uninstall"); return 0;
+            // A running program can't delete its own folder. The copy goes in a new folder of its own, removed at the next restart.
+            string dir = Path.Combine(Path.GetTempPath(), "MagicBridge-" + Guid.NewGuid().ToString("N")), copy = Path.Combine(dir, "MagicBridge-Uninstall.exe");
+            Directory.CreateDirectory(dir); File.Copy(Self, copy, true); Process.Start(copy, "/uninstall"); return 0;
         }
         if (a == "/uninstall")
             Show("Uninstall", "This removes MagicBridge, its settings and the Magic Mouse scroll driver.\n\nWindows asks once for permission.", Uninstall);
@@ -63,7 +71,11 @@ static class Setup
             Install(delegate { }, false); StartWithWindows(startWithWindows); Process.Start(Exe);
             return driverCode == NoDriver ? 0 : driverCode;
         }
-        catch (Exception e) { MessageBox.Show("MagicBridge was not installed: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed; }
+        catch (Exception e)
+        {
+            if (!remove) try { if (File.Exists(Exe)) Process.Start(Exe); } catch (Exception) { } // the update stopped the app: don't leave the PC without it
+            MessageBox.Show("MagicBridge was not installed: " + e.Message, "MagicBridge", MessageBoxButtons.OK, MessageBoxIcon.Warning); return Failed;
+        }
     }
 
     static void Show(string verb, string text, Func<Action<string>, string> work)
@@ -206,6 +218,8 @@ static class Setup
         }
         catch (Exception) { }
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool MoveFileEx(string from, string to, int flags);
 
     static int Elevated(string exe, string arg)
     {

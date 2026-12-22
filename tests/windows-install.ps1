@@ -75,7 +75,8 @@ Remove-ItemProperty $run MagicBridge; $old = (Get-Process MagicBridge).Id
 $code = Run-Setup '/quiet'; Check "quiet update, code $code" ($code -eq 0)
 Check 'new app runs' (Wait-For { $n = Get-Process MagicBridge -ErrorAction SilentlyContinue; $n -and $n.Id -ne $old }); Check 'still off' ($null -eq (Value $run MagicBridge))
 
-# remove
+# remove: a mouse entry that has the filter loses it, or the mouse would stop working without the driver
+As-System "add `"HKLM\$mouse`" /v LowerFilters /t REG_MULTI_SZ /d applewirelessmouse /f"; Check 'filter there before removing' ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse')
 $code = Run-Setup '/uninstall /quiet'; Check "removed, code $code" ($code -eq 0)
 Check 'nothing is left' (-not (Test-Path $app) -and -not (Test-Path $driver) -and -not (Test-Path $apps) -and -not (Test-Path "$env:ProgramFiles\MagicBridge") -and -not (Test-Path "$env:APPDATA\MagicBridge") -and -not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
 Check 'no repair task' (-not (Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue)); Check 'no filter' (-not ((Value "HKLM:\$mouse" LowerFilters) -contains 'applewirelessmouse'))
