@@ -80,14 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    // After an update the old program may need a moment to let go of the port.
     // Right after an update the old instance may still hold the key for a moment.
     private func takeKey(tries: Int) {
+        if model.recording { return } // Settings is recording a new key, and takes the key itself when it is done
         if registerKey(model.key) { return }
         if tries > 0 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.takeKey(tries: tries - 1) } }
         notify("\(model.keyName) is used by another app. Choose another switch key in Settings.")
     }
 
+    // After an update the old program may need a moment to let go of the port.
     private func startServer(tries: Int) {
         if server.start() { return }
         if tries > 0 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.startServer(tries: tries - 1) } }
