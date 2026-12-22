@@ -75,12 +75,11 @@ namespace MagicBridge
             foreach (RawDevice d in Native.AppleDevices()) apple.Add(Native.ShortId(d.Name) + (d.Type == 0 ? " mouse" : d.Type == 1 ? " keyboard" : " other"));
             r.Append("Apple input devices on this PC: " + (apple.Count == 0 ? "none" : string.Join(", ", apple.ToArray())) + "\n");
             r.Append(ScrollDriver() + "\n");
-            if (m != "")
-            {
-                if (withMac) r.Append("Mac status: " + w.Run(m, "status", 12).Replace("\n", " | ") + "\n");
-                foreach (ulong a in w.Devices(m)) r.Append("  " + Address.Join(new List<ulong> { a }) + " on PC: " + w.Radio.Describe(a) + "\n");
-                if (withMac) r.Append("--- Mac log\n" + w.Run(m, "maclog", 12) + "\n");
-            }
+            if (m != "" && withMac) r.Append("Mac status: " + w.Run(m, "status", 12).Replace("\n", " | ") + "\n");
+            List<ulong> devices = m != "" ? w.Devices(m) : new List<ulong>();
+            if (devices.Count == 0) devices = w.Known; // the Mac is off or asleep: the devices it told this PC about
+            foreach (ulong a in devices) r.Append("  " + Address.Join(new List<ulong> { a }) + " on PC: " + w.Radio.Describe(a) + "\n");
+            if (m != "" && withMac) r.Append("--- Mac log\n" + w.Run(m, "maclog", 12) + "\n");
             r.Append("--- PC switch.log\n" + Tail("switch.log", 40) + "\n");
             r.Append("--- PC driver.log\n" + Tail(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MagicBridge", "driver.log"), 20) + "\n");
             r.Append("--- PC brightness.log\n" + Tail("brightness.log", 8) + "\n");

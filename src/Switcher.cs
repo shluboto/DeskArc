@@ -146,23 +146,31 @@ namespace MagicBridge
             catch (Exception e) { Log(name + ": " + e.Message); return ""; }
         }
 
-        public List<ulong> Devices(string address)
+        // all: the Mac's whole list. During a switch it names only what it held, which adds to the list instead of replacing it.
+        public List<ulong> Devices(string address, bool all = true)
         {
             string text = Run(address, "devices", 12);
             List<ulong> l = Address.Find(text, true);
             if (l.Count > 0)
             {
-                string before = Saved(); Known = l; Names = NamesIn(text);
+                string before = Saved();
+                if (all) { Known = l; Names = NamesIn(text); }
+                else
+                {
+                    foreach (ulong a in l) if (!Known.Contains(a)) Known.Add(a);
+                    foreach (KeyValuePair<ulong, string> n in NamesIn(text)) Names[n.Key] = n.Value;
+                }
                 if (Saved() != before) Remembered(Saved());
             }
             return l;
         }
 
-        void Start(Action<string> job)
+        // False when another job is still running.
+        bool Start(Action<string> job)
         {
             string address = mac;
-            if (address == "") { notify("Set up the Mac connection first (tray menu).", true); return; }
-            if (Interlocked.Exchange(ref busy, 1) == 1) return;
+            if (address == "") { notify("Set up the Mac connection first (tray menu).", true); return true; }
+            if (Interlocked.Exchange(ref busy, 1) == 1) return false;
             Thread t = new Thread(delegate()
             {
                 try { job(address); }
@@ -170,6 +178,7 @@ namespace MagicBridge
                 finally { Interlocked.Exchange(ref busy, 0); }
             });
             t.IsBackground = true; t.Start();
+            return true;
         }
 
         public void Test()
@@ -218,7 +227,7 @@ namespace MagicBridge
                 if (d.Count == 0) { notify("The Mac isn't reachable and hasn't told this PC its devices yet.", true); return; }
                 Run(m, "release", 20);
                 List<ulong> failed = GrabAll(d);
-                if (failed.Count > 0) { foreach (ulong a in failed) Radio.Release(a); if (Run(m, "grab " + Address.Join(failed), 240) == "") notify("Switch the device off and on, then try again.", true); }
+                if (failed.Count > 0) { foreach (ulong a in failed) Radio.Release(a); if (!Run(m, "grab " + Address.Join(failed), 240).Contains("GRABBED")) notify("Switch the device off and on, then try again.", true); }
             });
         }
 
@@ -275,7 +284,7 @@ namespace MagicBridge
                                     string id = req.Substring(5), a2 = address;
                                     ThreadPool.QueueUserWorkItem(delegate { Run(a2, "pong " + id, 10); });
                                 }
-                                else if (req == "TAKE") Start(Take);
+                                else if (req == "TAKE" && !Start(Take)) { string a2 = address; ThreadPool.QueueUserWorkItem(delegate { Run(a2, "fail", 12); }); } // busy: the Mac takes them back at once
                                 else if (req == "GIVE") Start(Give);
                             }
                         }
@@ -306,7 +315,7 @@ namespace MagicBridge
         // The Mac has released its devices.
         void Take(string m)
         {
-            List<ulong> d = Devices(m);
+            List<ulong> d = Devices(m, false);
             if (d.Count == 0) { Run(m, "fail", 12); return; }
             List<ulong> failed = GrabAll(d);
             foreach (ulong a in failed) Radio.Release(a);
