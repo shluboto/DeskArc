@@ -63,7 +63,7 @@ final class LinkServer {
     // Asks the user on this Mac whether the PC shows the same code. Only called while `pairing` is on.
     let allow: (_ pc: String, _ code: String) -> Bool
     private let lock = NSLock()
-    private var open = false, asking = false, connections = 0, strangers = 0
+    private var open = false, asking = false, connections = 0, strangers: [in_addr_t: Int] = [:]
 
     init(dir: URL, name: String, allow: @escaping (String, String) -> Bool, handle: @escaping (String, (String) -> Bool) -> Void) {
         keyFile = dir.appendingPathComponent("pc.key"); self.name = name; self.allow = allow; self.handle = handle
@@ -86,16 +86,22 @@ final class LinkServer {
         guard ok == 0, listen(s, 16) == 0 else { close(s); return false }
         Thread.detachNewThread { [self] in
             while true {
-                let c = accept(s, nil, nil)
+                var peer = sockaddr_in(), size = socklen_t(MemoryLayout<sockaddr_in>.size)
+                let c = withUnsafeMutablePointer(to: &peer) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { accept(s, $0, &size) } }
                 if c < 0 { Thread.sleep(forTimeInterval: 0.2); continue }
-                // Strangers get 16 of the 32 places and 15 s to prove the key, so others in the network can't crowd out the PC.
-                lock.lock(); let full = connections >= 32 || strangers >= 16; if !full { connections += 1; strangers += 1 }; lock.unlock()
+                // Until a connection proves the key it is a stranger: 4 at a time from one computer, 16 in all, 15 s each. So another
+                // device in the network can't take the places the PC needs.
+                let from = peer.sin_addr.s_addr
+                lock.lock()
+                let full = connections >= 32 || strangers.values.reduce(0, +) >= 16 || strangers[from, default: 0] >= 4
+                if !full { connections += 1; strangers[from, default: 0] += 1 }
+                lock.unlock()
                 if full { close(c); continue }
                 let w = Wire(c)
-                DispatchQueue.global().asyncAfter(deadline: .now() + 15) { [self] in if w.settle() { known(); shutdown(c, SHUT_RDWR) } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 15) { [self] in if w.settle() { known(from); shutdown(c, SHUT_RDWR) } }
                 Thread.detachNewThread { [self] in
-                    try? serve(w)
-                    if w.settle() { known() }; close(c)
+                    try? serve(w, from)
+                    if w.settle() { known(from) }; close(c)
                     lock.lock(); connections -= 1; lock.unlock()
                 }
             }
@@ -103,24 +109,24 @@ final class LinkServer {
         return true
     }
 
-    private func known() { lock.lock(); strangers -= 1; lock.unlock() }
+    private func known(_ from: in_addr_t) { lock.lock(); strangers[from, default: 1] -= 1; if strangers[from] == 0 { strangers[from] = nil }; lock.unlock() }
 
-    private func serve(_ w: Wire) throws {
+    private func serve(_ w: Wire, _ from: in_addr_t) throws {
         let first = try w.read(max: 4096)
         let f = (String(data: first, encoding: .utf8) ?? "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         switch f.first {
         case "MB1 hello": try w.write(Data("MB1 \(name)".utf8))
-        case "MB1 pair" where f.count == 5: try pair(w, first, f)
-        case "MB1 open" where f.count == 3: try session(w, f)
+        case "MB1 pair" where f.count == 5: try pair(w, first, f, from)
+        case "MB1 open" where f.count == 3: try session(w, f, from)
         default: throw Broken()
         }
     }
 
-    private func pair(_ w: Wire, _ first: Data, _ f: [String]) throws {
+    private func pair(_ w: Wire, _ first: Data, _ f: [String], _ from: in_addr_t) throws {
         lock.lock(); let free = open && !asking; if free { asking = true }; lock.unlock()
         guard free else { return try w.write(Data("no\nopen Settings in the MagicBridge menu on the Mac first".utf8)) }
         defer { lock.lock(); asking = false; lock.unlock() }
-        if w.settle() { known() } // the Mac's user answers it, which may take a while
+        if w.settle() { known(from) } // the Mac's user answers it, which may take a while
         guard let n = Data(base64Encoded: f[2]), n.count == 256, let e = Data(base64Encoded: f[3]), let promise = Data(base64Encoded: f[4]) else { throw Broken() }
         let k = random(32)
         let second = Data((random(32).base64EncodedString() + "\n" + (try encrypt(k, n, e)).base64EncodedString()).utf8)
@@ -149,7 +155,7 @@ final class LinkServer {
         return c as Data
     }
 
-    private func session(_ w: Wire, _ f: [String]) throws {
+    private func session(_ w: Wire, _ f: [String], _ from: in_addr_t) throws {
         guard let k = key, f[1] == sha(k).prefix(8).map({ String(format: "%02x", $0) }).joined(), let nc = Data(base64Encoded: f[2]), nc.count == 32 else {
             return try w.write(Data("unknown".utf8))
         }
@@ -157,7 +163,7 @@ final class LinkServer {
         func derive(_ s: String) -> Data { hmac(k, Data(s.utf8), both) }
         try w.write(Data((ns.base64EncodedString() + "\n" + derive("server").base64EncodedString()).utf8))
         guard same(try w.read(max: 64), derive("client")) else { throw Broken() }
-        if w.settle() { known() }
+        if w.settle() { known(from) }
 
         let frame = try w.read(max: 1 << 20)
         guard frame.count >= 64, same(Data(frame.suffix(32)), hmac(derive("c-mac"), count(0), Data(frame.dropLast(32)))) else { throw Broken() }

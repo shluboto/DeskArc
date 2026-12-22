@@ -110,6 +110,15 @@ do {
     check("a PC we don't know", talk([text("MB1 open\nabc\n\(b64(32))")]) == text("unknown"))
     let k = Data(count: 32); try! k.write(to: s.keyFile); let id = SHA256.hash(data: k).prefix(8).map { String(format: "%02x", $0) }.joined()
     check("known name, wrong proof", talk([text("MB1 open\n\(id)\n\(b64(32))"), frame(Data(count: 32))]).count > 80)
+    func dial() -> Int32 {
+        let f = socket(AF_INET, SOCK_STREAM, 0); var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_port = port.bigEndian; a.sin_addr.s_addr = inet_addr("127.0.0.1")
+        _ = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(f, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        return f
+    }
+    let idle = (0..<4).map { _ in dial() }; Thread.sleep(forTimeInterval: 0.3)
+    check("a fifth stranger from one computer is turned away", talk([text("MB1 hello")]).isEmpty)
+    idle.forEach { close($0) }; Thread.sleep(forTimeInterval: 0.5)
+    check("once they leave, it gets in", talk([text("MB1 hello")]) == text("MB1 x"))
 }
 // Switch key
 do {

@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         model.bringHere = { [weak self] in self?.bringHere() }; model.copyReport = { [weak self] in self?.report() }; model.showLog = { [weak self] in self?.showLog() }
         model.pauseKey = { [weak self] pause in guard let self else { return }; if pause { self.unregisterKey() } else { _ = self.registerKey(self.model.key) } }
         buildMenu(); installKeyHandler()
-        if !registerKey(model.key) { notify("\(model.keyName) is used by another app. Choose another switch key in Settings.") }
+        takeKey(tries: 20)
         startServer(tries: 20)
         if !UserDefaults.standard.bool(forKey: "started") { openWelcome() }
         else if bridge.devices.isEmpty || server.key == nil { openSettings() }
@@ -81,6 +81,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     // After an update the old program may need a moment to let go of the port.
+    // Right after an update the old instance may still hold the key for a moment.
+    private func takeKey(tries: Int) {
+        if registerKey(model.key) { return }
+        if tries > 0 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.takeKey(tries: tries - 1) } }
+        notify("\(model.keyName) is used by another app. Choose another switch key in Settings.")
+    }
+
     private func startServer(tries: Int) {
         if server.start() { return }
         if tries > 0 { return DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.startServer(tries: tries - 1) } }
@@ -102,12 +109,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 notify("Downloading version \(r.version)…")
                 let app = Bundle.main.bundleURL
                 try Update.install(try r.fetch("MagicBridge.aar", Release.download), version: r.version, over: app)
-                onMain {
+                onMain { [self] in
+                    unregisterKey() // the new instance takes the key
                     let c = NSWorkspace.OpenConfiguration(); c.createsNewApplicationInstance = true
                     NSWorkspace.shared.openApplication(at: app, configuration: c) { _, error in
                         DispatchQueue.main.async { [self] in
                             if error == nil { NSApp.terminate(nil) } // the new version runs: this old one goes
-                            else { alert("The new version didn't start", "Open MagicBridge from Applications. Until then this version keeps running.") }
+                            else { _ = registerKey(model.key); alert("The new version didn't start", "Open MagicBridge from Applications. Until then this version keeps running.") }
                         }
                     }
                 }

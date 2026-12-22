@@ -51,7 +51,10 @@ static class ScrollDriver
         s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, all, PropagationFlags.None, AccessControlType.Allow));
         s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute, all, PropagationFlags.None, AccessControlType.Allow));
         Directory.CreateDirectory(Data, s);
-        return true;
+        d = new DirectoryInfo(Data); // someone may have made it again in the meantime
+        if ((d.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+        SecurityIdentifier o = d.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        return o != null && (o.IsWellKnown(WellKnownSidType.LocalSystemSid) || o.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid));
     }
 
     static string Hash(byte[] b) { using (SHA256 h = new SHA256Managed()) return BitConverter.ToString(h.ComputeHash(b)).Replace("-", ""); }

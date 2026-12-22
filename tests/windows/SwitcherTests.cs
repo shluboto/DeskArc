@@ -44,7 +44,7 @@ static class SwitcherTests
         w.ToPc(); Check.Is("nothing comes", Said("Couldn't connect to the PC")); Idle(w); r.gone.Clear(); w.ToPc(); Check.Is("now they do", Said("are on the PC")); Idle(w);
 
         Flag("stuck2"); w.ToMac(); Check.Is("only the mouse reaches the Mac", Said("Not everything reached the Mac") && Check.Soon(delegate { return r.Connected(K) && !r.Paired(M); })); Idle(w);
-        Flag("go"); Check.Is("one device", Said("Connected to the PC.")); Idle(w); Flag("stuck1"); w.ToMac(); Check.Is("the Mac gets nothing", Said("The Mac couldn't connect") && Check.Soon(delegate { return r.Connected(K) && r.Connected(M); })); Idle(w); Flag("stuck1", false); Flag("stuck2", false);
+        Flag("go"); Check.Is("one device", Said("Connected to the PC.")); Check.Is("and the PC still knows both", w.Known.Count == 2); Idle(w); Flag("stuck1"); w.ToMac(); Check.Is("the Mac gets nothing", Said("The Mac couldn't connect") && Check.Soon(delegate { return r.Connected(K) && r.Connected(M); })); Idle(w); Flag("stuck1", false); Flag("stuck2", false);
         Flag("off"); w.ToMac(); Check.Is("Mac without Bluetooth", Said("isn't reachable. Nothing was changed") && r.Connected(M)); Idle(w); w.Test(); Check.Is("test says why", Said("Bluetooth is off")); Idle(w); Flag("off", false);
 
         int from = File.ReadAllText(LogFile).Length; string remembered = null; w.Remembered = l => remembered = l; w.Known = new List<ulong>();

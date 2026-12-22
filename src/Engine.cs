@@ -347,7 +347,7 @@ namespace MagicBridge
             }
             if (where != Place.Other && (back || forward))
             {
-                if (shift) Chord(VK.Tab, true, VK.LCtrl); else Chord(back ? VK.Left : VK.Right, false, VK.LAlt); // previous / next tab; back / forward
+                if (shift) Chord(VK.Tab, back, VK.LCtrl); else Chord(back ? VK.Left : VK.Right, false, VK.LAlt); // previous / next tab; back / forward
                 return true;
             }
             if (shift && k == 'Z') { Chord('Y', false, VK.LCtrl); return true; }                         // redo
