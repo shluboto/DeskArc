@@ -22,6 +22,12 @@ struct Source {
 
 let digits: [Any] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 let sources = [
+    Source(name: "German", mac: "German", keys: [
+        [0xDC] + digits + [0xDB, 0xDD],
+        ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", 0xBA, 0xBB],
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", 0xC0, 0xDE, 0xBF],
+        [0xE2, "Y", "X", "C", "V", "B", "N", "M", 0xBC, 0xBE, 0xBD],
+    ]),
     // On an ANSI keyboard ` is left of 1; macOS counts it as the key left of Z.
     Source(name: "US", mac: "US", keys: [
         [0] + digits + [0xBD, 0xBB],

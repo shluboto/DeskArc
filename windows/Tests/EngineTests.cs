@@ -216,7 +216,7 @@ public class EngineTests
         T("+RCtrl +LAlt +Left", "pass");
         string[] german =
         {
-            "L@", "E\u20AC", "N~", "5[", "6]", "7|", "8{", "9}", "0\u2260", "2\u201C",
+            "L@", "E\u20AC", "5[", "6]", "7|", "8{", "9}", "0\u2260", "2\u201C",
             "G\u00A9", "R\u00AE", "M\u00B5", "P\u03C0"
         };
         foreach (string pair in german)
@@ -230,9 +230,34 @@ public class EngineTests
         T("+LShift +LAlt +Minus",
             "+Mask -Mask -LShift -LAlt '\u2014' +LShift +LAlt +Mask -Mask");
         T("+LAlt +E", "+Mask -Mask -LAlt '\u20AC' +LAlt +Mask -Mask");
-        T("+LShift +LAlt +X", "pass");
-        T("+LAlt +X", "pass");
         T("+LAlt +L", "pass", null, Layout.Other);
+        T("+LAlt +F4", "pass");
+    }
+
+    [Fact]
+    public void GermanOptionLayer()
+    {
+        OptionTypes(
+            Layout.German,
+            "1 \u00A1 \u00AC",
+            "3 \u00B6 #",
+            "A \u00E5 \u00C5",
+            "C \u00E7 \u00C7",
+            "Y \u00A5 \u2021",
+            "Z \u03A9 \u02C7",
+            "X \u2248 \u00D9",
+            "Oem3 \u0153 \u0152",
+            "Oem7 \u00E6 \u00C6",
+            "Oem2 \u2018 \u2019",
+            "Oem6 ' \u02DA",
+            "Oem102 \u2264 \u2265");
+        AccentJoins(Layout.German, "N", "N", "\u00F1");
+        AccentJoins(Layout.German, "N", "Space", "~");
+        AccentJoins(Layout.German, "U", "E", "\u00EB");
+        T("+LAlt +N -N -LAlt +LShift +7", "pass -LShift '~' +LShift");
+        T("+LAlt +N -N -LAlt +Enter", "pass '~'");
+        T("+LShift +LAlt +6 -6 -LAlt -LShift +E", "'\u00EA'");
+        T("+LShift +LAlt +OemPlus", "pass");
     }
 
     [Fact]

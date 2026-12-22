@@ -6,6 +6,20 @@ namespace MagicBridge
 {
     static class OptionLayers
     {
+        public static readonly OptionLayer German = new OptionLayer(
+            "\u00DC1234567890\u00DB\u00DD"
+                + "QWERTZUIOP\u00BA\u00BB"
+                + "ASDFGHJKL\u00C0\u00DE\u00BF"
+                + "\u00E2YXCVBNM\u00BC\u00BE\u00BD",
+            "\u201E\u00A1\u201C\u00B6\u00A2[]|{}\u2260\u00BF'"
+                + "\u00AB\u2211\u20AC\u00AE\u2020\u03A9\u0308\u2044\u00F8\u03C0\u2022\u00B1"
+                + "\u00E5\u201A\u2202\u0192\u00A9\u00AA\u00BA\u2206@\u0153\u00E6\u2018"
+                + "\u2264\u00A5\u2248\u00E7\u221A\u222B\u0303\u00B5\u221E\u2026\u2013",
+            "\u201C\u00AC\u201D#\u00A3\uFB01\u0302\u005C\u02DC\u00B7\u00AF\u02D9\u02DA"
+                + "\u00BB\u201E\u2030\u00B8\u02DD\u02C7\u00C1\u00DB\u00D8\u220F\u00B0\u0000"
+                + "\u00C5\u00CD\u2122\u00CF\u00CC\u00D3\u0131\u02C6\uFB02\u0152\u00C6\u2019"
+                + "\u2265\u2021\u00D9\u00C7\u25CA\u2039\u203A\u02D8\u02DB\u00F7\u2014");
+
         public static readonly OptionLayer US = new OptionLayer(
             "\u00001234567890\u00BD\u00BB"
                 + "QWERTYUIOP\u00DB\u00DD"

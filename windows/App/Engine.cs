@@ -583,8 +583,8 @@ namespace MagicBridge
                 : Layout == Layout.UK ? OptionLayers.UK
                 : Layout == Layout.SwissGerman ? OptionLayers.SwissGerman
                 : Layout == Layout.French ? OptionLayers.French
-                : null;
-            char character = layer == null ? GermanChar(key, shift) : layer.Of(key, shift);
+                : OptionLayers.German;
+            char character = layer.Of(key, shift);
             if (OptionLayer.IsAccent(character))
             {
                 pendingAccent = character;
@@ -941,42 +941,6 @@ namespace MagicBridge
             return character == '\0' ? character
                 : shift ? char.ToUpperInvariant(character)
                 : character;
-        }
-
-        static char GermanChar(int key, bool shift)
-        {
-            if (shift)
-            {
-                switch (key)
-                {
-                    case '7': return '\\';
-                    case '2': return '\u201D';
-                    case VK.Minus: return '\u2014';
-                    default: return '\0';
-                }
-            }
-
-            switch (key)
-            {
-                case 'L': return '@';
-                case 'E': return '\u20AC';
-                case 'N': return '~';
-                case '5': return '[';
-                case '6': return ']';
-                case '7': return '|';
-                case '8': return '{';
-                case '9': return '}';
-                case '0': return '\u2260';
-                case '2': return '\u201C';
-                case VK.Oem5: return '\u201E';
-                case VK.Minus: return '\u2013';
-                case VK.Period: return '\u2026';
-                case 'G': return '\u00A9';
-                case 'R': return '\u00AE';
-                case 'M': return '\u00B5';
-                case 'P': return '\u03C0';
-                default: return '\0';
-            }
         }
 
         // ---- output helpers ----
