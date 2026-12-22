@@ -432,8 +432,8 @@ static class Setup
         for (int i = 0; i < steps.Count; i++) text += "\n" + (i + 1) + ".  " + steps[i] + "\n";
 
         return text + "\nYou find MagicBridge at its icon near the clock: click it for "
-            + "Settings, right-click it for the menu. After moving the devices to this PC, "
-            + "wait about 3 minutes before you restart it.";
+            + "Settings, or use the right button for its menu. After moving the devices "
+            + "to this PC, wait about 3 minutes before you restart it.";
     }
 
     static bool ConnectedToMac()
