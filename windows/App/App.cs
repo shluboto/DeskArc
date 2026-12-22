@@ -11,7 +11,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.9.9.0")]
+[assembly: AssemblyVersion("2.9.10.0")]
 
 namespace MagicBridge
 {
@@ -162,10 +162,9 @@ namespace MagicBridge
             if (Config.MacKey.Length == 0) ui.Post(delegate { AskMac(); }, null);
             StartTimer();
             WatchSettingsRequests();
-            // light or dark taskbar
             SystemEvents.UserPreferenceChanged += delegate
             {
-                ui.Post(delegate { ShowIcon(); }, null);
+                ui.Post(delegate { FollowWindows(); }, null);
             };
 
             SystemEvents.SessionSwitch += OnSession;
@@ -186,8 +185,18 @@ namespace MagicBridge
 
             tray.MouseClick += delegate(object sender, MouseEventArgs args)
             {
-                if (args.Button == MouseButtons.Left) Toggle();
+                if (args.Button == MouseButtons.Left) ShowSettings();
             };
+        }
+
+        // Light or dark was changed: the icon, and Settings if it is open.
+        void FollowWindows()
+        {
+            ShowIcon();
+            if (!Theme.Read() || settingsWindow == null) return;
+
+            settingsWindow.Close();
+            ShowSettings();
         }
 
         void Notify(string text, bool bad)
@@ -613,30 +622,17 @@ namespace MagicBridge
 
         static Icon MakeIcon(bool on, out IntPtr handle)
         {
-            Color color = !on ? Color.Gray : IsLightTheme() ? Color.Black : Color.White;
-            using (Bitmap bitmap = new Bitmap(32, 32))
+            Color color = !on ? Color.Gray : Theme.LightTaskbar() ? Color.Black : Color.White;
+            int side = SystemInformation.SmallIconSize.Width;
+            using (Bitmap bitmap = new Bitmap(side, side))
             {
                 using (Graphics graphics = Graphics.FromImage(bitmap))
-                    Glyph.Draw(graphics, 32, color);
+                    Glyph.Draw(graphics, side, color);
 
                 handle = bitmap.GetHicon();
 
                 return Icon.FromHandle(handle);
             }
-        }
-
-        static bool IsLightTheme()
-        {
-            bool light = false;
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(
-                    "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"))
-                    light = key != null && 1.Equals(key.GetValue("SystemUsesLightTheme"));
-            }
-            catch (Exception) { }
-
-            return light;
         }
 
         void Toggle()
@@ -665,6 +661,8 @@ namespace MagicBridge
         {
             ToolStripItemCollection items = tray.ContextMenuStrip.Items;
             items.Clear();
+            if (Theme.Dark || Theme.Contrast) tray.ContextMenuStrip.Renderer = new ThemeMenu();
+            else tray.ContextMenuStrip.RenderMode = ToolStripRenderMode.ManagerRenderMode;
             ToolStripMenuItem state = new ToolStripMenuItem(State());
             state.Enabled = false;
             items.Add(state);
@@ -674,14 +672,16 @@ namespace MagicBridge
             items.Add(move);
             items.Add(Item("Bring here", false, delegate { switcher.ToPc(); }));
             items.Add(new ToolStripSeparator());
-            items.Add(Item("Settings...", false, ShowSettings));
+            items.Add(Item("Mac keys and scrolling", settings.Enabled, Toggle));
+            items.Add(new ToolStripSeparator());
+            items.Add(Item("Settings", false, ShowSettings));
             items.Add(Item("Check for updates...", false, CheckForUpdates));
-            items.Add(Item("Quit", false, Quit));
+            items.Add(Item("Exit", false, Quit));
         }
 
         string State()
         {
-            string keys = !settings.Enabled ? "off (click the icon)"
+            string keys = !settings.Enabled ? "off"
                 : active ? "on"
                 : "waiting for an Apple keyboard";
             string mac = Config.MacKey.Length == 0 ? ", no Mac connected"
@@ -752,6 +752,8 @@ namespace MagicBridge
         {
             if (settingsWindow != null)
             {
+                if (settingsWindow.WindowState == FormWindowState.Minimized)
+                    settingsWindow.WindowState = FormWindowState.Normal;
                 settingsWindow.Activate();
                 return;
             }
@@ -789,7 +791,8 @@ namespace MagicBridge
                 delegate { switcher.Test(); },
                 delegate { switcher.ToPc(); },
                 ShowReport,
-                OpenHelp
+                OpenHelp,
+                OpenProjectPage
             };
 
             return new SettingsWindow(
@@ -818,6 +821,15 @@ namespace MagicBridge
             {
                 string folder = Path.GetDirectoryName(Application.ExecutablePath);
                 System.Diagnostics.Process.Start(Path.Combine(folder, "Help.txt"));
+            }
+            catch (Exception) { }
+        }
+
+        static void OpenProjectPage()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start("https://github.com/shluboto/MagicBridge");
             }
             catch (Exception) { }
         }
@@ -961,7 +973,8 @@ namespace MagicBridge
         {
             Form window = new Form();
             window.Text = "MagicBridge diagnosis report";
-            window.ClientSize = new Size(820, 560);
+            Theme.Apply(window);
+            window.ClientSize = Theme.Px(820, 560);
             window.StartPosition = FormStartPosition.CenterScreen;
 
             TextBox box = new TextBox();
@@ -970,20 +983,20 @@ namespace MagicBridge
             box.ScrollBars = ScrollBars.Both;
             box.WordWrap = false;
             box.Dock = DockStyle.Fill;
-            box.Font = new Font("Consolas", 9);
-            box.BackColor = Color.White;
+            box.Font = Theme.Font("Consolas", 9);
+            Theme.Field(box);
             box.Text = text.Replace("\n", "\r\n");
+            box.Select(0, 0);
 
             Label label = new Label();
             label.Dock = DockStyle.Top;
-            label.Height = 40;
-            label.Padding = new Padding(8);
+            label.Height = Theme.Px(40);
+            label.Padding = new Padding(Theme.Px(8));
             label.Text = "The report of both computers is copied. Paste it with Ctrl+V.";
 
-            Button copy = new Button();
-            copy.Text = "Copy again";
+            Button copy = Theme.Button("Copy again");
             copy.Dock = DockStyle.Bottom;
-            copy.Height = 34;
+            copy.Height = Theme.Px(34);
             copy.Click += delegate { Clipboard.SetText(box.Text); };
 
             window.Controls.Add(box);

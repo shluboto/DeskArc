@@ -7,6 +7,7 @@
     <RootNamespace>MagicBridge</RootNamespace>
     <LangVersion>5</LangVersion>
     <ApplicationIcon>../../shared/MagicBridge.ico</ApplicationIcon>
+    <ApplicationManifest>../app.manifest</ApplicationManifest>
     <!-- The version attributes are in App.cs, where release checks find them. -->
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <Optimize>true</Optimize>

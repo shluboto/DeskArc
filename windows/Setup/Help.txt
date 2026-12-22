@@ -13,7 +13,8 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    Remove: PC: Windows Settings > Apps > MagicBridge > Uninstall.
         Mac: quit MagicBridge and move it from Applications to the Trash.
 
-   MagicBridge icon near the clock: left-click = on/off, right-click = menu and Settings.
+   MagicBridge icon near the clock: left-click = Settings, right-click = menu.
+   "Mac keys and scrolling" in the menu switches the keys below off and on.
 
    Cmd+C, V, Z ...        as on a Mac (Cmd works as Ctrl)
    Cmd+Tab                switch apps

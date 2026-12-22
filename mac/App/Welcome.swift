@@ -1,11 +1,11 @@
 // MagicBridge for Mac - shown once after the installation: what is left to do, and whether to
-// start with the Mac.
+// open at login.
 import SwiftUI
 
 struct WelcomeView: View {
     @ObservedObject var model: Model
     @State private var start = true
-    let done: (_ startWithMac: Bool) -> Void
+    let done: (_ openAtLogin: Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -41,7 +41,7 @@ struct WelcomeView: View {
             )
             Divider()
             HStack {
-                Toggle("Start with Mac", isOn: $start).toggleStyle(.checkbox)
+                Toggle("Open at Login", isOn: $start).toggleStyle(.checkbox)
                 Spacer()
                 Button("Continue") { done(start) }.keyboardShortcut(.defaultAction)
             }

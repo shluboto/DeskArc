@@ -77,6 +77,8 @@ jobs:
           path: dist
       - run: ./windows/install-test.ps1
         shell: powershell
+      - run: ./windows/window-pictures.ps1 dist/MagicBridge-Setup.exe
+        shell: powershell
       - uses: actions/upload-artifact@v7
         if: always()
         with:

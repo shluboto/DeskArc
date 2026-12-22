@@ -123,7 +123,7 @@ public class SwitcherTests : IClassFixture<MacServer>
     static void SetUp()
     {
         switcher.ToMac();
-        Assert.True(Said("Set up the Mac connection"), "not set up");
+        Assert.True(Said("Connect to the Mac first"), "not set up");
         switcher.SetMac("127.0.0.1", new byte[0]);
         Assert.Equal("", switcher.Mac);
 

@@ -130,7 +130,7 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        public const string Version = "2.9.9";
+        public const string Version = "2.9.10";
 
         // ---- finding the Mac again when its address changes ----
         // Another computer only counts as "the Mac" if it proves that it knows the key.
@@ -255,7 +255,7 @@ namespace MagicBridge
             string address = mac;
             if (address == "")
             {
-                notify("Set up the Mac connection first (tray menu).", true);
+                notify("Connect to the Mac first, in Settings.", true);
                 return true;
             }
 

@@ -7,11 +7,13 @@
     <RootNamespace>MagicBridge</RootNamespace>
     <LangVersion>5</LangVersion>
     <ApplicationIcon>../../shared/MagicBridge.ico</ApplicationIcon>
+    <ApplicationManifest>../app.manifest</ApplicationManifest>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../App/ScrollTask.cs" Link="ScrollTask.cs" />
+    <Compile Include="../App/Theme.cs" Link="Theme.cs" />
     <EmbeddedResource Include="Help.txt" LogicalName="Help.txt" />
     <ProjectReference Include="../App/App.csproj" ReferenceOutputAssembly="false" />
     <Reference Include="System.Windows.Forms" />

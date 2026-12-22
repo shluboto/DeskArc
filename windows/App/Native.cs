@@ -252,7 +252,7 @@ namespace MagicBridge
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
 
         // The pointer in the screen's own pixels, as the mouse hook gives them. Windows scales
-        // what it tells a program that doesn't handle display scaling, also in
+        // what it tells this app on a screen with another scaling than the main one, also in
         // GetPhysicalCursorPos.
         public static POINT CursorInPixels()
         {

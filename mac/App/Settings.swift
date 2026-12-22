@@ -82,7 +82,7 @@ struct SettingsView: View {
 
                 if model.notSetUp {
                     Text("To connect a PC, open MagicBridge Settings there and click "
-                        + "Connect to Mac…. Keep this window open.")
+                        + "“Connect to Mac…”. Keep this window open.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -91,7 +91,7 @@ struct SettingsView: View {
 
             Section("General") {
                 Toggle(
-                    "Start with Mac",
+                    "Open at Login",
                     isOn: Binding(
                         get: { model.atLogin },
                         set: { start in model.login(start) },
@@ -103,10 +103,19 @@ struct SettingsView: View {
                     Button("Show Log") { model.showLog() }
                 }
             }
+
+            Section("About") {
+                LabeledContent("Version", value: appVersion)
+                LabeledContent("News, downloads and questions") {
+                    Link("Project Page", destination: projectPage)
+                }
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 500, height: 600)
+        .frame(width: 500, height: 730)
     }
+
+    private let projectPage = URL(string: "https://github.com/shluboto/MagicBridge")!
 
     // The dropdown's choice: a saved key, or "record" while a combination is pressed.
     private var switchKey: Binding<String> {

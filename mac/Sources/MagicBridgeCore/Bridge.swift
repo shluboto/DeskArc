@@ -1,7 +1,7 @@
 // MagicBridge for Mac - moves the chosen devices and answers the PC's commands.
 import Foundation
 
-let appVersion = "2.9.9"
+let appVersion = "2.9.10"
 
 final class Bridge {
     let folder: URL

@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return NSApp.terminate(nil)
         }
 
+        NSApp.mainMenu = windowKeys()
         makeParts()
         guard replaceKeyBridge() else { return NSApp.terminate(nil) }
 
@@ -354,7 +355,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if window == nil {
             let settings = NSHostingController(rootView: SettingsView(model: model))
             let newWindow = NSWindow(contentViewController: settings)
-            newWindow.title = "MagicBridge"
+            newWindow.title = "MagicBridge Settings"
             newWindow.styleMask = [.titled, .closable]
             newWindow.isReleasedWhenClosed = false
             newWindow.delegate = self
@@ -377,7 +378,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func allow(_ pc: String, _ code: String) -> Bool {
         onMain { [self] in
-            ask(
+            askCarefully(
                 "Connect to “\(pc)”?",
                 "The PC must show this code:\n\n\(code.prefix(3)) \(code.suffix(3))"
                     + "\n\nOnly click Allow if it is the same.",
@@ -385,26 +386,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 "Don't Allow",
             )
         }
-    }
-
-    private func ask(_ title: String, _ text: String, _ yes: String, _ no: String) -> Bool {
-        NSApp.activate(ignoringOtherApps: true)
-        let question = NSAlert()
-        question.messageText = title
-        question.informativeText = text
-        question.addButton(withTitle: yes)
-        question.addButton(withTitle: no)
-
-        return question.runModal() == .alertFirstButtonReturn
-    }
-
-    private func alert(_ title: String, _ text: String) {
-        NSApp.activate(ignoringOtherApps: true)
-        let message = NSAlert()
-        message.messageText = title
-        message.informativeText = text
-
-        message.runModal()
     }
 
     private func notify(_ text: String) {

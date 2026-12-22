@@ -4,6 +4,7 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using MagicBridge;
 
 class DriverWindow : Form
 {
@@ -22,37 +23,37 @@ class DriverWindow : Form
     public DriverWindow(string near)
     {
         Text = "MagicBridge Setup";
-        ClientSize = new Size(500, 272);
+        Theme.Apply(this);
+        BackColor = Theme.Card;
+        ClientSize = Theme.Px(500, 272);
         StartPosition = FormStartPosition.CenterScreen;
         TopMost = true;
-        BackColor = Color.White;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        Font = new Font("Segoe UI", 9.75f);
 
         Label message = new Label();
-        message.SetBounds(20, 16, 460, 112);
+        Theme.Place(message, 20, 16, 460, 112);
         message.Text = "Scrolling with the Magic Mouse needs Apple's driver, "
             + "which is not on this PC yet.\n\nDo you have the file " + ScrollDriver.FileName
             + "? Choose it here. Otherwise setup can download it.";
-        path.SetBounds(20, 136, 356, 26);
+        Theme.Place(path, 20, 136, 356, 26);
         path.TextChanged += delegate { Look(); };
         Button browse = new Button();
         browse.Text = "Browse...";
-        browse.SetBounds(384, 134, 96, 29);
+        Theme.Place(browse, 384, 134, 96, 29);
         browse.Click += delegate { Browse(); };
-        state.SetBounds(20, 170, 460, 40);
+        Theme.Place(state, 20, 170, 460, 40);
 
         use.Text = "Use this file";
-        use.SetBounds(140, 222, 112, 32);
+        Theme.Place(use, 140, 222, 112, 32);
         use.Click += delegate { End(Choice.File); };
         download.Text = "Download";
-        download.SetBounds(260, 222, 106, 32);
+        Theme.Place(download, 260, 222, 106, 32);
         download.Click += delegate { End(Choice.Download); };
         Button skip = new Button();
         skip.Text = "Skip";
-        skip.SetBounds(374, 222, 106, 32);
+        Theme.Place(skip, 374, 222, 106, 32);
         skip.Click += delegate { End(Choice.Skip); };
         Controls.AddRange(new Control[] { message, path, browse, state, use, download, skip });
         CancelButton = skip;
@@ -102,7 +103,7 @@ class DriverWindow : Form
         bool ok = there && ScrollDriver.IsDriver(Path);
         use.Enabled = ok;
         AcceptButton = ok ? use : download;
-        state.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
+        if (!Theme.Contrast) state.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
         state.Text = ok
             ? "This is the right file. Setup copies it to the Windows driver folder."
             : Path == "" ? ""

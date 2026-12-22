@@ -18,11 +18,11 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.9.9.0")]
+[assembly: AssemblyVersion("2.9.10.0")]
 
 static class Setup
 {
-    const string Version = "2.9.9";
+    const string Version = "2.9.10";
     const string App = "MagicBridge";
     const string Old = "KeyBridge"; // the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -63,6 +63,7 @@ static class Setup
         }
 
         Application.EnableVisualStyles();
+        Theme.StayLight();
         if (Array.IndexOf(args, "/quiet") >= 0) return Quiet(command == "/uninstall");
 
         bool uninstall = command == "/uninstall";
@@ -191,13 +192,13 @@ static class Setup
     {
         Form window = new Form();
         window.Text = App + " " + Version + " Setup";
-        window.ClientSize = new Size(480, 270);
+        Theme.Apply(window);
+        window.BackColor = Theme.Card;
+        window.ClientSize = Theme.Px(480, 270);
         window.StartPosition = FormStartPosition.CenterScreen;
         window.FormBorderStyle = FormBorderStyle.FixedDialog;
         window.MaximizeBox = false;
         window.MinimizeBox = false;
-        window.Font = new Font("Segoe UI", 9.75f);
-        window.BackColor = Color.White;
         try
         {
             window.Icon = Icon.ExtractAssociatedIcon(Self);
@@ -206,26 +207,26 @@ static class Setup
 
         Label heading = new Label();
         heading.Text = App;
-        heading.Font = new Font("Segoe UI", 18);
-        heading.SetBounds(22, 16, 436, 40);
+        heading.Font = Theme.Font(18);
+        Theme.Place(heading, 22, 16, 436, 40);
         Label message = new Label();
         message.Text = text;
-        message.Location = new Point(24, 62);
-        message.MaximumSize = new Size(432, 0);
+        message.Location = new Point(Theme.Px(24), Theme.Px(62));
+        message.MaximumSize = Theme.Px(432, 0);
         message.AutoSize = true;
         Label step = new Label();
-        step.SetBounds(24, 166, 432, 22);
-        step.ForeColor = Color.DimGray;
+        Theme.Place(step, 24, 166, 432, 22);
+        step.ForeColor = Theme.Quiet;
         ProgressBar progress = new ProgressBar();
-        progress.SetBounds(24, 190, 432, 14);
+        Theme.Place(progress, 24, 190, 432, 14);
         progress.Style = ProgressBarStyle.Marquee;
         progress.Visible = false;
         Button go = new Button();
         go.Text = verb;
-        go.SetBounds(252, 222, 98, 32);
+        Theme.Place(go, 252, 222, 98, 32);
         Button no = new Button();
         no.Text = "Cancel";
-        no.SetBounds(358, 222, 98, 32);
+        Theme.Place(no, 358, 222, 98, 32);
         no.Click += delegate { window.Close(); };
         CheckBox auto = new CheckBox();
         auto.Text = "Start with Windows";
@@ -293,14 +294,14 @@ static class Setup
     // Fits the window to the result text, with "Start with Windows" after an install.
     static void ShowLastPage(Form window, Label message, CheckBox auto, Button no)
     {
-        int y = message.Bottom + 18;
+        int y = message.Bottom + Theme.Px(18);
         auto.Visible = installed;
         auto.Checked = startWithWindows;
-        auto.Location = new Point(24, y + 6);
+        auto.Location = new Point(Theme.Px(24), y + Theme.Px(6));
         no.Text = installed ? "Finish" : "Close";
         no.Top = y;
         no.Enabled = true;
-        window.ClientSize = new Size(480, y + 48);
+        window.ClientSize = new Size(Theme.Px(480), y + Theme.Px(48));
         Rectangle area = Screen.FromControl(window).WorkingArea;
         window.Location = new Point(
             area.X + (area.Width - window.Width) / 2,
@@ -430,9 +431,9 @@ static class Setup
         string text = "MagicBridge is installed. What's left to do:\n";
         for (int i = 0; i < steps.Count; i++) text += "\n" + (i + 1) + ".  " + steps[i] + "\n";
 
-        return text + "\nYou find MagicBridge at its icon near the clock: right-click it for "
-            + "the menu and Settings. After moving the devices to this PC, wait about 3 "
-            + "minutes before you restart it.";
+        return text + "\nYou find MagicBridge at its icon near the clock: click it for "
+            + "Settings, right-click it for the menu. After moving the devices to this PC, "
+            + "wait about 3 minutes before you restart it.";
     }
 
     static bool ConnectedToMac()

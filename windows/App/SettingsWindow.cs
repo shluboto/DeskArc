@@ -1,5 +1,5 @@
 // MagicBridge - the Settings window, laid out like Windows 11 Settings: one page of
-// cards. The tray menu keeps the everyday actions.
+// cards, which scrolls on a small screen. The icon's menu keeps the everyday actions.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -10,9 +10,6 @@ namespace MagicBridge
 {
     class SettingsWindow : Form
     {
-        static readonly Color Page = Color.FromArgb(243, 243, 243),
-            Line = Color.FromArgb(229, 229, 229),
-            Grey = Color.FromArgb(96, 96, 96);
         const int CardWidth = 560;
 
         readonly Settings settings;
@@ -25,9 +22,9 @@ namespace MagicBridge
         readonly Action<bool> keyActive;
 
         // changed: called after every change. macActions: Connect, Test, Bring here,
-        // Report, Help. startsWithWindows / startWithWindows: read and write. setKey:
-        // returns why a key can't be used, or null; keyActive(false) pauses the switch key
-        // while a new one is pressed.
+        // Report, Help, Project page. startsWithWindows / startWithWindows: read and write.
+        // setKey: returns why a key can't be used, or null; keyActive(false) pauses the
+        // switch key while a new one is pressed.
         public SettingsWindow(
             Settings settings,
             Action changed,
@@ -43,13 +40,11 @@ namespace MagicBridge
             this.setKey = setKey;
             this.keyActive = keyActive;
             Text = "MagicBridge Settings";
-            StartPosition = FormStartPosition.CenterScreen;
+            StartPosition = FormStartPosition.Manual; // FitScreen centres it
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            Font = new Font("Segoe UI", 9.75f);
-            BackColor = Page;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            AutoScroll = true;
+            Theme.Apply(this);
             try
             {
                 Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -59,19 +54,46 @@ namespace MagicBridge
             page.FlowDirection = FlowDirection.TopDown;
             page.WrapContents = false;
             page.AutoSize = true;
-            page.Padding = new Padding(24, 8, 24, 24);
+            page.Padding = new Padding(
+                Theme.Px(24),
+                Theme.Px(8),
+                Theme.Px(24),
+                Theme.Px(24));
             Controls.Add(page);
 
             AddMacCards(key, macActions);
             AddMouseCards();
-            AddGeneralCards(startsWithWindows, startWithWindows, macActions);
+            AddGeneralCards(startsWithWindows, startWithWindows);
+            AddAboutCards(macActions);
+            page.SizeChanged += delegate { FitScreen(); };
+            FitScreen();
+        }
+
+        // As tall as the page, or as the screen allows: then the page scrolls.
+        void FitScreen()
+        {
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            int most = area.Height - (Height - ClientSize.Height);
+            bool scrolls = page.Height > most;
+            int bar = scrolls ? SystemInformation.VerticalScrollBarWidth : 0;
+            ClientSize = new Size(page.Width + bar, Math.Min(page.Height, most));
+            if (!Visible)
+            {
+                Location = new Point(
+                    area.X + (area.Width - Width) / 2,
+                    area.Y + (area.Height - Height) / 2);
+            }
+            else if (Bottom > area.Bottom)
+            {
+                Top = area.Bottom - Height;
+            }
         }
 
         void AddMacCards(string key, Action[] macActions)
         {
             Heading("Mac");
             status.AutoSize = true;
-            status.ForeColor = Grey;
+            status.ForeColor = Theme.Quiet;
             page.Controls.Add(Card("Connection", null, status));
             devices.FlowDirection = FlowDirection.TopDown;
             devices.WrapContents = false;
@@ -102,28 +124,36 @@ namespace MagicBridge
 
             page.Controls.Add(Card(
                 "Reverse scroll direction",
-                "Scroll the other way round",
+                "The page follows your finger, as on a Mac",
                 reverse));
         }
 
         void AddGeneralCards(
             Func<bool> startsWithWindows,
-            Action<bool> startWithWindows,
-            Action[] macActions)
+            Action<bool> startWithWindows)
         {
             Heading("General");
             page.Controls.Add(Card(
                 "Start with Windows",
                 null,
                 Switch(startsWithWindows(), startWithWindows)));
+        }
+
+        void AddAboutCards(Action[] macActions)
+        {
+            Heading("About");
+            page.Controls.Add(Card(
+                "Help",
+                "Keys, shortcuts and what to do when something doesn't work",
+                Buttons(new string[] { "Open" }, macActions[4])));
             page.Controls.Add(Card(
                 "Diagnosis report",
                 "Copies what both computers logged, to send with a question",
                 Buttons(new string[] { "Copy" }, macActions[3])));
             page.Controls.Add(Card(
-                "Help",
-                "Keys, shortcuts and what to do when something doesn't work",
-                Buttons(new string[] { "Open" }, macActions[4])));
+                "MagicBridge " + Switcher.Version,
+                "News, downloads and questions are on the project page",
+                Buttons(new string[] { "Project page" }, macActions[5])));
         }
 
         // Called every second while the window is open.
@@ -149,7 +179,7 @@ namespace MagicBridge
                 int cut = line.LastIndexOf(": ");
                 Label where = new Label();
                 where.AutoSize = true;
-                where.ForeColor = Grey;
+                where.ForeColor = Theme.Quiet;
                 where.Text = cut < 0 ? "" : line.Substring(cut + 2);
                 string name = cut < 0 ? line : line.Substring(0, cut);
                 devices.Controls.Add(Card(name, null, where));
@@ -163,35 +193,44 @@ namespace MagicBridge
             Label heading = new Label();
             heading.Text = text;
             heading.AutoSize = true;
-            heading.Font = new Font("Segoe UI Semibold", 10.5f);
-            heading.Margin = new Padding(0, 16, 0, 6);
+            heading.Font = Theme.Font("Segoe UI Semibold", 10.5f);
+            heading.Margin = new Padding(0, Theme.Px(16), 0, Theme.Px(6));
             page.Controls.Add(heading);
         }
 
-        // A white card with a title, an optional explanation and a control on the right.
+        // A card with a title, an optional explanation and a control on the right.
         static Panel Card(string title, string explanation, Control right)
         {
             Panel card = new Panel();
-            card.BackColor = Color.White;
-            card.Margin = new Padding(0, 0, 0, 4);
-            card.Size = new Size(CardWidth, explanation == null ? 52 : 64);
+            card.BackColor = Theme.Card;
+            card.Margin = new Padding(0, 0, 0, Theme.Px(4));
+            card.Size = Theme.Px(CardWidth, explanation == null ? 52 : 64);
             Label titleLabel = new Label();
             titleLabel.Text = title;
             titleLabel.AutoSize = true;
-            titleLabel.Location = new Point(16, explanation == null ? 16 : 12);
+            titleLabel.Location = new Point(
+                Theme.Px(16),
+                Theme.Px(explanation == null ? 16 : 12));
             card.Controls.Add(titleLabel);
             if (explanation != null)
             {
                 Label explanationLabel = new Label();
                 explanationLabel.Text = explanation;
                 explanationLabel.AutoSize = true;
-                explanationLabel.ForeColor = Grey;
-                explanationLabel.Font = new Font("Segoe UI", 8.75f);
-                explanationLabel.Location = new Point(16, 34);
+                explanationLabel.ForeColor = Theme.Quiet;
+                explanationLabel.Font = Theme.Font(8.75f);
+                explanationLabel.Location = new Point(Theme.Px(16), Theme.Px(34));
                 card.Controls.Add(explanationLabel);
             }
 
-            if (right != null) PlaceRight(card, right);
+            if (right != null)
+            {
+                // what a screen reader says for it
+                right.AccessibleName = title;
+                right.AccessibleDescription = explanation;
+                PlaceRight(card, right);
+            }
+
             RoundCorners(card);
 
             return card;
@@ -204,7 +243,7 @@ namespace MagicBridge
             Action place = delegate
             {
                 right.Location = new Point(
-                    CardWidth - 16 - right.Width,
+                    card.Width - Theme.Px(16) - right.Width,
                     (card.Height - right.Height) / 2);
             };
 
@@ -218,8 +257,8 @@ namespace MagicBridge
             {
                 args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 Rectangle edge = new Rectangle(0, 0, card.Width - 1, card.Height - 1);
-                using (GraphicsPath path = Rounded(edge, 6))
-                using (Pen pen = new Pen(Line))
+                using (GraphicsPath path = Theme.Rounded(edge, Theme.Px(6)))
+                using (Pen pen = new Pen(Theme.Line))
                     args.Graphics.DrawPath(pen, path);
             };
 
@@ -230,27 +269,8 @@ namespace MagicBridge
         static void ClipCorners(Panel card)
         {
             Rectangle bounds = new Rectangle(0, 0, card.Width, card.Height);
-            using (GraphicsPath path = Rounded(bounds, 6))
+            using (GraphicsPath path = Theme.Rounded(bounds, Theme.Px(6)))
                 card.Region = new Region(path);
-        }
-
-        static GraphicsPath Rounded(Rectangle bounds, int radius)
-        {
-            GraphicsPath path = new GraphicsPath();
-            int diameter = radius * 2;
-            path.AddArc(bounds.X, bounds.Y, diameter, diameter, 180, 90);
-            path.AddArc(bounds.Right - diameter, bounds.Y, diameter, diameter, 270, 90);
-            path.AddArc(
-                bounds.Right - diameter,
-                bounds.Bottom - diameter,
-                diameter,
-                diameter,
-                0,
-                90);
-            path.AddArc(bounds.X, bounds.Bottom - diameter, diameter, diameter, 90, 90);
-            path.CloseFigure();
-
-            return path;
         }
 
         // Buttons get their size from their text here: an auto-sized row would be
@@ -258,86 +278,34 @@ namespace MagicBridge
         static Control Buttons(string[] names, params Action[] actions)
         {
             Panel row = new Panel();
-            row.BackColor = Color.White;
             int x = 0;
-            Font font = new Font("Segoe UI", 9.75f);
+            Font font = Theme.Font(9.75f);
             for (int i = 0; i < names.Length; i++)
             {
-                Button button = new Button();
-                button.Text = names[i];
+                Button button = Theme.Button(names[i]);
                 button.Font = font;
-                button.FlatStyle = FlatStyle.System;
-                int width = Math.Max(80, TextRenderer.MeasureText(names[i], font).Width + 28);
-                button.Size = new Size(width, 30);
+                int text = TextRenderer.MeasureText(names[i], font).Width;
+                int width = Math.Max(Theme.Px(80), text + Theme.Px(28));
+                button.Size = new Size(width, Theme.Px(30));
                 button.Location = new Point(x, 0);
                 Action action = actions[i];
                 button.Click += delegate { action(); };
                 row.Controls.Add(button);
-                x += button.Width + 8;
+                x += button.Width + Theme.Px(8);
             }
 
-            row.Size = new Size(x - 8, 30);
+            row.Size = new Size(x - Theme.Px(8), Theme.Px(30));
 
             return row;
         }
 
-        // A Windows 11 style on/off switch with its state written beside it.
         static Control Switch(bool on, Action<bool> set)
         {
-            Control control = new Control();
-            control.Size = new Size(84, 22);
-            control.Cursor = Cursors.Hand;
-            control.BackColor = Color.White;
-            typeof(Control)
-                .GetProperty(
-                    "DoubleBuffered",
-                    System.Reflection.BindingFlags.Instance
-                        | System.Reflection.BindingFlags.NonPublic)
-                .SetValue(control, true, null);
-            control.Paint += delegate(object sender, PaintEventArgs args)
-            {
-                PaintSwitch(args.Graphics, control, on);
-            };
+            SwitchBox box = new SwitchBox();
+            box.Checked = on;
+            box.CheckedChanged += delegate { set(box.Checked); };
 
-            control.Click += delegate
-            {
-                on = !on;
-                control.Invalidate();
-                set(on);
-            };
-
-            return control;
-        }
-
-        static void PaintSwitch(Graphics graphics, Control control, bool on)
-        {
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            TextRenderer.DrawText(
-                graphics,
-                on ? "On" : "Off",
-                control.Font,
-                new Rectangle(0, 0, 36, control.Height),
-                Color.Black,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
-            Rectangle track = new Rectangle(42, 1, 40, 20);
-            using (GraphicsPath path = Rounded(track, 10))
-            {
-                if (on)
-                {
-                    using (Brush fill = new SolidBrush(Color.FromArgb(0, 95, 184)))
-                        graphics.FillPath(fill, path);
-                }
-                else
-                {
-                    using (Pen pen = new Pen(Color.FromArgb(138, 138, 138)))
-                        graphics.DrawPath(pen, path);
-                }
-            }
-
-            int x = on ? track.Right - 16 : track.X + 4;
-            Color knobColor = on ? Color.White : Color.FromArgb(96, 96, 96);
-            using (Brush knob = new SolidBrush(knobColor))
-                graphics.FillEllipse(knob, x, track.Y + 4, 12, 12);
+            return box;
         }
 
         // The dropdown of switch keys; its last entry records any combination.
@@ -345,7 +313,20 @@ namespace MagicBridge
         {
             ComboBox box = new ComboBox();
             box.DropDownStyle = ComboBoxStyle.DropDownList;
-            box.Width = 190;
+            box.Width = Theme.Px(190);
+            if (!Theme.Contrast)
+            {
+                box.BackColor = Theme.Card;
+                box.ForeColor = Theme.Text;
+            }
+
+            Theme.DarkParts(box, "DarkMode_CFD");
+            // the wheel never picks another key by accident
+            box.MouseWheel += delegate(object sender, MouseEventArgs args)
+            {
+                if (!box.DroppedDown) ((HandledMouseEventArgs)args).Handled = true;
+            };
+
             Action<string> fill = null;
             bool filling = false;
             fill = delegate(string current)
@@ -395,18 +376,17 @@ namespace MagicBridge
             using (Form window = new Form())
             {
                 window.Text = "Switch key";
-                window.ClientSize = new Size(380, 120);
+                Theme.Apply(window);
+                window.ClientSize = Theme.Px(380, 120);
                 window.StartPosition = FormStartPosition.CenterParent;
                 window.FormBorderStyle = FormBorderStyle.FixedDialog;
                 window.MaximizeBox = false;
                 window.MinimizeBox = false;
                 window.KeyPreview = true;
-                window.Font = Font;
-                window.BackColor = Color.White;
                 Label text = new Label();
                 text.Text = "Press the key or combination that should move keyboard and mouse."
                     + "\n\nEsc cancels.";
-                text.SetBounds(16, 16, 348, 90);
+                Theme.Place(text, 16, 16, 348, 90);
                 window.Controls.Add(text);
                 window.KeyDown += delegate(object sender, KeyEventArgs args)
                 {
@@ -451,6 +431,66 @@ namespace MagicBridge
                 | (args.Control ? Hotkey.Ctrl : 0)
                 | (args.Shift ? Hotkey.Shift : 0)
                 | (win ? Hotkey.Win : 0);
+        }
+    }
+
+    // A Windows 11 style on/off switch with its state written beside it. As a check box it
+    // takes the Tab and Space keys, and screen readers say whether it is on.
+    class SwitchBox : CheckBox
+    {
+        public SwitchBox()
+        {
+            AutoSize = false;
+            Size = Theme.Px(88, 26);
+            Cursor = Cursors.Hand;
+        }
+
+        protected override void OnPaint(PaintEventArgs args)
+        {
+            Graphics graphics = args.Graphics;
+            graphics.Clear(Theme.Card);
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            TextRenderer.DrawText(
+                graphics,
+                Checked ? "On" : "Off",
+                Font,
+                new Rectangle(0, 0, Theme.Px(36), Height),
+                Theme.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            Rectangle track = new Rectangle(
+                Theme.Px(44),
+                Theme.Px(3),
+                Theme.Px(40),
+                Theme.Px(20));
+            PaintTrack(graphics, track);
+            PaintKnob(graphics, track);
+        }
+
+        void PaintTrack(Graphics graphics, Rectangle track)
+        {
+            using (GraphicsPath path = Theme.Rounded(track, track.Height / 2))
+            using (Brush fill = new SolidBrush(Theme.Accent))
+            using (Pen pen = new Pen(Theme.Quiet))
+            {
+                if (Checked) graphics.FillPath(fill, path);
+                else graphics.DrawPath(pen, path);
+            }
+
+            if (!Focused || !ShowFocusCues) return;
+
+            Rectangle around = Rectangle.Inflate(track, Theme.Px(2), Theme.Px(2));
+            using (GraphicsPath path = Theme.Rounded(around, around.Height / 2))
+            using (Pen pen = new Pen(Theme.Text, Theme.Px(1)))
+                graphics.DrawPath(pen, path);
+        }
+
+        void PaintKnob(Graphics graphics, Rectangle track)
+        {
+            int side = Theme.Px(12);
+            int gap = (track.Height - side) / 2;
+            int x = Checked ? track.Right - gap - side : track.X + gap;
+            using (Brush knob = new SolidBrush(Checked ? Theme.OnAccent : Theme.Quiet))
+                graphics.FillEllipse(knob, x, track.Y + gap, side, side);
         }
     }
 }

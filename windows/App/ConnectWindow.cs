@@ -13,39 +13,37 @@ namespace MagicBridge
         readonly Label text = new Label();
         readonly Label code = new Label();
         readonly ListBox list = new ListBox();
-        readonly Button go = new Button();
-        readonly Button again = new Button();
-        readonly Button close = new Button();
+        readonly Button go = Theme.Button("Connect");
+        readonly Button again = Theme.Button("Search again");
+        readonly Button close = Theme.Button("Cancel");
         readonly List<string> hosts = new List<string>();
         readonly Action<string, byte[]> connected;
 
         public ConnectWindow(Action<string, byte[]> connected)
         {
             this.connected = connected;
-            Text = "MagicBridge - Connect to Mac";
-            ClientSize = new Size(460, 250);
+            Text = "Connect to Mac";
+            Theme.Apply(this);
+            ClientSize = Theme.Px(460, 250);
             StartPosition = FormStartPosition.CenterScreen;
             TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            Font = new Font("Segoe UI", 9.75f);
 
-            text.SetBounds(16, 14, 428, 62);
-            list.SetBounds(16, 82, 428, 110);
-            code.SetBounds(16, 82, 428, 110);
-            code.Font = new Font("Segoe UI", 40, FontStyle.Bold);
+            Theme.Place(text, 16, 14, 428, 62);
+            Theme.Place(list, 16, 82, 428, 110);
+            Theme.Place(code, 16, 82, 428, 110);
+            code.Font = Theme.Font("Segoe UI Semibold", 40);
             code.TextAlign = ContentAlignment.MiddleCenter;
             code.Visible = false;
+            Theme.Field(list);
 
-            again.Text = "Search again";
-            again.SetBounds(16, 206, 110, 30);
+            Theme.Place(again, 16, 206, 110, 30);
             again.Click += delegate { Search(); };
-            go.Text = "Connect";
-            go.SetBounds(244, 206, 96, 30);
+            Theme.Place(go, 244, 206, 96, 30);
             go.Click += delegate { Connect(); };
-            close.Text = "Cancel";
-            close.SetBounds(348, 206, 96, 30);
+            Theme.Place(close, 348, 206, 96, 30);
             close.Click += delegate { Close(); };
             list.DoubleClick += delegate { Connect(); };
 
@@ -149,12 +147,14 @@ namespace MagicBridge
 
         void ConfirmCode(string host, byte[] key, string shown)
         {
+            // Enter answers No: only somebody who compared the codes should connect.
             DialogResult same = MessageBox.Show(
                 this,
                 "Did the Mac show the code " + shown + "?",
                 "MagicBridge",
                 MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question);
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
             if (same == DialogResult.Yes)
             {
                 connected(host, key);
