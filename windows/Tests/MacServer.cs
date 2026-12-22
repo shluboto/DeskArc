@@ -58,7 +58,8 @@ public sealed class MacServer : IDisposable
         process.Dispose();
     }
 
-    static int FreePort()
+    // A port nobody listens on at the moment.
+    public static int FreePort()
     {
         TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

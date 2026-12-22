@@ -403,11 +403,15 @@ public class SwitcherTests : IClassFixture<MacServer>
         Idle(switcher);
         switcher.Stop();
 
-        SearchesQuietly(wrong);
+        SearchesQuietly();
     }
 
-    static void SearchesQuietly(byte[] wrong)
+    // Nobody answers, as with a sleeping Mac. The test server wouldn't do: knocked on this
+    // fast, it is full now and then and refuses with another error.
+    static void SearchesQuietly()
     {
+        int serverPort = Link.Port;
+        Link.Port = MacServer.FreePort();
         string log = Path.Combine(Config.Dir, "switch.log");
         int at = File.ReadAllText(log).Length;
         int scans = 0;
@@ -421,17 +425,17 @@ public class SwitcherTests : IClassFixture<MacServer>
 
         switcher.FindEvery = 0;
         switcher.Wait = delegate { Thread.Sleep(20); };
-        switcher.SetMac("127.0.0.1", wrong);
+        switcher.SetMac("127.0.0.1", key);
         switcher.Start();
         Soon.Holds(delegate { return scans >= 3; });
         switcher.Stop();
         Soon.Holds(delegate { return !switcher.Listening; });
+        Link.Port = serverPort;
         string quiet = File.ReadAllText(log).Substring(at);
-        Assert.True(
-            scans >= 3
-            && Count(quiet, "looked for the Mac") == 1
-            && Count(quiet, "listen: ") == 1,
-            "a sleeping Mac is looked for quietly");
+        string all = scans + " searches, the log:\n" + quiet;
+        Assert.True(scans >= 3, "a sleeping Mac is looked for again: " + all);
+        Assert.True(Count(quiet, "looked for the Mac") == 1, "searches are quiet: " + all);
+        Assert.True(Count(quiet, "listen: ") == 1, "the same error is quiet: " + all);
     }
 
     static void Errors()
