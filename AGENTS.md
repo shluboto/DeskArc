@@ -13,15 +13,28 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
 - The version is in `src/App.cs`, `src/Switcher.cs`, `setup/Setup.cs` (twice), `mac/Bridge.swift` and `mac/Info.plist`;
   `release.sh` checks that they agree. A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag
   when the owner says so.
-- Write for reading: one statement per line, lines up to 95 characters (P/Invoke declarations and literals that can't be split
-  are the exception), blank lines between paragraphs, one check per line in tests. A `//` comment goes at the end of a line or
-  above it, never between two statements: it would swallow the second one.
 - Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. `tests/run.sh` lists the measured
   files and fails below its limits (per file and together). Don't move logic out of them to raise the number.
 - Both updaters trust the GitHub release: they check the files against its `version.txt`, fetched over HTTPS. There is no
   signature of our own: the owner decided (2026-12-22) that an offline signing step per release isn't worth it, so don't add one
   unasked, and keep the hash check.
 - Raise `Level` in `setup/ScrollDriver.cs` when the driver setup or the repair changes. Otherwise updates keep the old copy.
+
+## Code conventions
+Code is written for reading. Swift lines are checked by SwiftLint (`.swiftlint.yml`, run by `tests/run.sh`); the C# and the
+scripts have no linter here, so these rules are read for.
+- **Names** say what a thing is: `device`, `address`, `pendingAccent`, never `d`, `a`, `k`. Single letters only for a loop index
+  or `x`/`y`; abbreviations only where everyone reads them (`id`, `ip`, `ms`, `hmac`, `vk` for a Windows virtual-key code).
+  A closure or delegate longer than a short one-liner names its parameters, never `$0`.
+- **One statement per line**; a single guard (`if (x) return;`, `guard x else { return }`) may stay on one line. Lines up to
+  95 characters, ~80 preferred; P/Invoke declarations and literals a script reads by pattern are the exception.
+- **A call that breaks** goes one argument per line, a long condition one clause per line. Hoist a chained or non-trivial
+  expression into a named local before using it; declare a local where it is used.
+- **Blank-line paragraphs**: a blank line before the value a function returns or its final call, around every multi-line
+  block (`if`, loop, `switch`, `try`, closure) when code follows in the same scope, and between members. Tests read arrange,
+  act, assert, with one check per line.
+- **Size**: a function does one thing and fits on a screen (~30 lines); a longer one is split into named steps.
+- A `//` comment goes above a line or at its end, never between two statements: it would swallow the second.
 
 ## Layout
 - `src/`: Windows tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `MouseLogic.cs` and `RepairWatch.cs` make no

@@ -4,67 +4,84 @@ import Foundation
 let appVersion = "2.9.9"
 
 final class Bridge {
-    let dir: URL, radio: Radio, cabled: () -> [String], tell: (String) -> Void
-    var ackWait = 130.0, grabWait = 75.0, giveWait = 20.0
+    let folder: URL
+    let radio: Radio
+    let cabled: () -> [String]
+    let tell: (String) -> Void
+    var ackWait = 130.0
+    var grabWait = 75.0
+    var giveWait = 20.0
     var keyName = "F16" // the switch key, as messages name it
     private let lock = NSLock()
-    private var owner = 0, switching = false
-    private var take: (id: String, held: [String])?, ack: String?, lastSeen = Date.distantPast
-    private var give: String?, given = false
-    private var reportRequest: String?, pcReport: (id: String, text: String)?
-    private var ping: String?, pong: String?
+    private var owner = 0
+    private var switching = false
+    private var take: (id: String, held: [String])?
+    private var ack: String?
+    private var lastSeen = Date.distantPast
+    private var give: String?
+    private var given = false
+    private var reportRequest: String?
+    private var pcReport: (id: String, text: String)?
+    private var ping: String?
+    private var pong: String?
 
     init(
-        dir: URL,
+        folder: URL,
         radio: Radio,
         cabled: @escaping () -> [String],
         tell: @escaping (String) -> Void
     ) {
-        self.dir = dir
+        self.folder = folder
         self.radio = radio
         self.cabled = cabled
         self.tell = tell
         try? FileManager.default.createDirectory(
-            at: dir,
+            at: folder,
             withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700])
+            attributes: [.posixPermissions: 0o700],
+        )
     }
 
-    private func locked<T>(_ f: () -> T) -> T {
+    private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
-        return f()
+
+        return body()
     }
 
     // ---- files ----
-    var logFile: URL { dir.appendingPathComponent("log.txt") }
+    var logFile: URL { folder.appendingPathComponent("log.txt") }
+
     private static let stamp: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return f
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+
+        return formatter
     }()
 
-    func log(_ s: String) {
+    func log(_ text: String) {
         locked {
-            let line = Data("\(Bridge.stamp.string(from: Date())) \(s)\n".utf8)
-            if let h = try? FileHandle(forWritingTo: logFile) {
-                h.seekToEndOfFile()
-                h.write(line)
-                try? h.close()
+            let line = Data("\(Bridge.stamp.string(from: Date())) \(text)\n".utf8)
+            if let handle = try? FileHandle(forWritingTo: logFile) {
+                handle.seekToEndOfFile()
+                handle.write(line)
+                try? handle.close()
             } else {
                 try? line.write(to: logFile)
             }
         }
     }
 
-    private func say(_ s: String) {
-        log(s)
-        tell(s)
+    private func say(_ text: String) {
+        log(text)
+        tell(text)
     }
 
     private func logTail() -> String {
-        ((try? String(contentsOf: logFile, encoding: .utf8)) ?? "")
+        let text = (try? String(contentsOf: logFile, encoding: .utf8)) ?? ""
+
+        return text
             .split(separator: "\n")
             .suffix(40)
             .joined(separator: "\n")
@@ -73,25 +90,35 @@ final class Bridge {
     // The chosen devices, as "address name" lines.
     var devices: [String] {
         get {
-            let file = dir.appendingPathComponent("devices")
-            return ((try? String(contentsOf: file, encoding: .utf8)) ?? "")
+            let file = folder.appendingPathComponent("devices")
+            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+
+            return text
                 .split(separator: "\n")
                 .map(String.init)
-                .filter { isAddress(address($0)) }
+                .filter { line in isAddress(address(line)) }
         }
+
         set {
-            try? (newValue.joined(separator: "\n") + "\n").write(
-                to: dir.appendingPathComponent("devices"), atomically: true, encoding: .utf8)
+            let text = newValue.joined(separator: "\n") + "\n"
+            try? text.write(
+                to: folder.appendingPathComponent("devices"),
+                atomically: true,
+                encoding: .utf8,
+            )
         }
     }
 
-    private func address(_ line: String) -> String { String(line.prefix { $0 != " " }) }
+    private func address(_ line: String) -> String {
+        String(line.prefix { character in character != " " })
+    }
 
     // ---- state ----
     var pcOnline: Bool { locked { Date().timeIntervalSince(lastSeen) < 10 } }
 
     var status: String {
         if !radio.ready { return "Bluetooth is off, or MagicBridge is not allowed to use it" }
+
         return devices.isEmpty ? "No devices chosen yet" : "READY"
     }
 
@@ -100,64 +127,108 @@ final class Bridge {
     private func newOwner() -> Int {
         locked {
             owner += 1
+
             return owner
         }
     }
 
     func release(_ list: [String]) {
         _ = newOwner()
-        for a in list {
-            log("release \(a)")
-            radio.unpair(a)
+        for address in list {
+            log("release \(address)")
+            radio.unpair(address)
         }
     }
 
     func grab(_ list: [String]) -> String {
-        let me = newOwner(), end = Date().addingTimeInterval(grabWait)
+        let attempt = newOwner()
+        let end = Date().addingTimeInterval(grabWait)
         while Date() < end {
-            var all = true
-            for a in list {
-                if locked({ owner != me }) { return "FAILED" }
-                if radio.connected(a) { continue }
+            var allConnected = true
+            for address in list {
+                if locked({ owner != attempt }) { return "FAILED" }
+                if radio.connected(address) { continue }
+
                 // drop this Mac's old pairing; the device only keeps its newest one
-                radio.unpair(a)
-                let p = radio.pair(a), c = radio.connect(a)
-                log("grab \(a): pair \(p), connect \(c)")
-                if !radio.connected(a) { all = false }
+                radio.unpair(address)
+                let paired = radio.pair(address)
+                let connected = radio.connect(address)
+                log("grab \(address): pair \(paired), connect \(connected)")
+                if !radio.connected(address) { allConnected = false }
             }
-            if all { return "GRABBED" }
+
+            if allConnected { return "GRABBED" }
             Thread.sleep(forTimeInterval: 1)
         }
-        return (["FAILED"] + list.filter { !radio.connected($0) }).joined(separator: " ")
+
+        let missing = list.filter { address in !radio.connected(address) }
+
+        return (["FAILED"] + missing).joined(separator: " ")
     }
 
-    // Hands the devices to the PC. Runs in the background; only one switch at a time.
-    func toPC() {
-        let busy = locked { () -> Bool in
-            if switching { return true }
+    // Only one switch at a time: false when one is already running.
+    private func beginSwitch() -> Bool {
+        locked { () -> Bool in
+            if switching { return false }
             switching = true
-            return false
+
+            return true
         }
-        if busy { return }
+    }
+
+    // Hands the devices to the PC. Runs in the background.
+    func toPC() {
+        guard beginSwitch() else { return }
         defer { locked { switching = false } }
+
         log("to the PC")
-        let s = status
-        guard s == "READY" else { return say("Not ready: \(s).") }
-        guard pcOnline else { return say("The PC isn't reachable. Nothing was changed.") }
-        let cable = cabled()
-        guard cable.isEmpty else {
-            return say("Unplug the cable first (\(cable.joined(separator: " and "))), "
-                + "then press \(keyName) again. Nothing was changed.")
-        }
-        let have = Set(radio.paired().map { $0.address.lowercased() })
-        let held = devices.filter { have.contains(address($0).lowercased()) }
-        let mine = held.map(address)
-        guard !mine.isEmpty else {
-            return say("Keyboard and mouse aren't on this Mac. Nothing was changed.")
-        }
+        guard let held = devicesToHandOver() else { return }
+
+        let addresses = held.map(address)
         say("Moving to the PC. Click the mouse once to wake it.")
         Thread.sleep(forTimeInterval: 0.7) // let F16 come up first
-        release(mine)
+        release(addresses)
+        let answer = waitForAck(held)
+        if answer == "ok" { return say("Keyboard and mouse are on the PC.") }
+
+        takeBack(answer, addresses)
+    }
+
+    // The chosen devices this Mac holds, or nil after saying why nothing can move.
+    private func devicesToHandOver() -> [String]? {
+        let currentStatus = status
+        guard currentStatus == "READY" else {
+            say("Not ready: \(currentStatus).")
+            return nil
+        }
+
+        guard pcOnline else {
+            say("The PC isn't reachable. Nothing was changed.")
+            return nil
+        }
+
+        let cable = cabled()
+        guard cable.isEmpty else {
+            say("Unplug the cable first (\(cable.joined(separator: " and "))), "
+                + "then press \(keyName) again. Nothing was changed.")
+            return nil
+        }
+
+        let pairedAddresses = Set(radio.paired().map { device in device.address.lowercased() })
+        let held = devices.filter { line in
+            pairedAddresses.contains(address(line).lowercased())
+        }
+
+        guard !held.isEmpty else {
+            say("Keyboard and mouse aren't on this Mac. Nothing was changed.")
+            return nil
+        }
+
+        return held
+    }
+
+    // Offers the devices to a listening PC and waits for its "ok" or "fail <addresses>".
+    private func waitForAck(_ held: [String]) -> String? {
         locked {
             ack = nil
             take = (UUID().uuidString, held)
@@ -165,58 +236,68 @@ final class Bridge {
 
         let end = Date().addingTimeInterval(ackWait)
         while Date() < end && locked({ ack == nil }) { Thread.sleep(forTimeInterval: 0.2) }
-        let answer = locked { () -> String? in
+
+        return locked { () -> String? in
             take = nil
+
             return ack
         }
-        if answer == "ok" { return say("Keyboard and mouse are on the PC.") }
-        let back = (answer ?? "").split(separator: " ")
+    }
+
+    // Takes back what didn't arrive on the PC, or everything when it didn't answer.
+    private func takeBack(_ answer: String?, _ addresses: [String]) {
+        let failed = (answer ?? "")
+            .split(separator: " ")
             .dropFirst()
             .map(String.init)
             .filter(isAddress)
-        say(back.isEmpty
+        say(failed.isEmpty
             ? "The PC couldn't connect. Taking them back: click the mouse once to wake it."
             : "Only part arrived on the PC. "
                 + "Taking the rest back: click the mouse once to wake it.")
-        let r = grab(back.isEmpty ? mine : back)
-        log("taking back: \(r)")
+        let result = grab(failed.isEmpty ? addresses : failed)
+
+        log("taking back: \(result)")
     }
 
     // Fetches the chosen devices to this Mac, also when the PC is off. A PC that is on lets go
     // of them first.
     func bringHere() {
-        let busy = locked { () -> Bool in
-            if switching { return true }
-            switching = true
-            return false
-        }
-        if busy { return }
+        guard beginSwitch() else { return }
         defer { locked { switching = false } }
+
         log("to this Mac")
         guard radio.ready else { return say("Not ready: \(status).") }
-        let missing = devices.map(address).filter { !radio.connected($0) }
+
+        let missing = devices.map(address).filter { address in !radio.connected(address) }
         guard !missing.isEmpty else {
             return say(devices.isEmpty
                 ? "Choose your keyboard and mouse in Settings first."
                 : "Keyboard and mouse are already on this Mac.")
         }
-        if pcOnline {
-            locked {
-                given = false
-                give = UUID().uuidString
-            }
-            let end = Date().addingTimeInterval(giveWait)
-            while Date() < end && !locked({ given }) { Thread.sleep(forTimeInterval: 0.2) }
-            locked { give = nil }
-            log(locked { given } ? "the PC let go of them" : "no answer from the PC")
-        }
+
+        if pcOnline { askPCToLetGo() }
         say("Bringing keyboard and mouse to this Mac. Click the mouse once to wake it.")
-        let r = grab(missing)
-        log("bring here: \(r)")
-        say(r == "GRABBED"
+        let result = grab(missing)
+        log("bring here: \(result)")
+
+        say(result == "GRABBED"
             ? "Keyboard and mouse are on this Mac."
             : "Not everything arrived. Switch the device off and on, "
                 + "or plug it into this Mac with its cable.")
+    }
+
+    private func askPCToLetGo() {
+        locked {
+            given = false
+            give = UUID().uuidString
+        }
+
+        let end = Date().addingTimeInterval(giveWait)
+        while Date() < end && !locked({ given }) { Thread.sleep(forTimeInterval: 0.2) }
+        locked { give = nil }
+
+        log(locked { given } ? "the PC let go of them" : "no answer from the PC")
     }
 
     // ---- commands from the PC ----
@@ -230,7 +311,8 @@ final class Bridge {
         case "status":
             _ = send(status)
         case "devices": // during a switch: only what this Mac had
-            _ = send((locked { take?.held } ?? devices).joined(separator: "\n"))
+            let offered = locked { take?.held } ?? devices
+            _ = send(offered.joined(separator: "\n"))
         case "grab":
             _ = send(grab(list))
         case "release":
@@ -245,7 +327,8 @@ final class Bridge {
             if words.count == 2 { locked { pong = words[1] } }
         case "pcreport":
             if words.count == 2, cut < request.endIndex {
-                locked { pcReport = (words[1], String(request[request.index(after: cut)...])) }
+                let text = String(request[request.index(after: cut)...])
+                locked { pcReport = (words[1], text) }
             }
         case "listen":
             listen(send)
@@ -256,32 +339,38 @@ final class Bridge {
 
     // The PC keeps this open. Every listening connection passes on each request once.
     private func listen(_ send: (String) -> Bool) {
-        var seen = "", reported = "", gave = "", pinged = "", n = 0
+        var seenTake = ""
+        var seenReport = ""
+        var seenGive = ""
+        var seenPing = ""
+        var tick = 0
         while true {
-            let (t, r, g, p) = locked { (take?.id, reportRequest, give, ping) }
-            if let t, t != seen {
-                seen = t
-                if !send("TAKE") { return }
+            let (takeId, reportId, giveId, pingId) = locked {
+                (take?.id, reportRequest, give, ping)
             }
-            if let g, g != gave {
-                gave = g
-                if !send("GIVE") { return }
-            }
-            if let r, r != reported {
-                reported = r
-                if !send("REPORT \(r)") { return }
-            }
-            if let p, p != pinged {
-                pinged = p
-                if !send("PING \(p)") { return }
-            }
-            if n % 10 == 0 {
+
+            if fresh(takeId, &seenTake) != nil, !send("TAKE") { return }
+            if fresh(giveId, &seenGive) != nil, !send("GIVE") { return }
+            if let id = fresh(reportId, &seenReport), !send("REPORT \(id)") { return }
+            if let id = fresh(pingId, &seenPing), !send("PING \(id)") { return }
+
+            if tick % 10 == 0 {
                 if !send(".") { return }
                 locked { lastSeen = Date() }
             }
-            n += 1
+
+            tick += 1
             Thread.sleep(forTimeInterval: 0.3)
         }
+    }
+
+    // A request this connection hasn't passed on yet, which it then counts as passed on.
+    private func fresh(_ id: String?, _ seen: inout String) -> String? {
+        guard let id, id != seen else { return nil }
+
+        seen = id
+
+        return id
     }
 
     // ---- Test Connection: the PC answers over a connection of its own, which proves the key
@@ -292,11 +381,14 @@ final class Bridge {
         if !pcOnline {
             return "The PC isn't connected. Is it on, and is MagicBridge running there?"
         }
+
         let id = "p\(getpid())-\(Int(Date().timeIntervalSince1970 * 1000))"
         locked { ping = id }
         defer { locked { ping = nil } }
+
         let end = Date().addingTimeInterval(pingWait)
         while Date() < end && locked({ pong != id }) { Thread.sleep(forTimeInterval: 0.1) }
+
         return locked { pong == id }
             ? "The PC answers. Switching works."
             : "The PC didn't answer. Update MagicBridge on the PC, or restart it there."
@@ -307,19 +399,31 @@ final class Bridge {
         let id = "r\(getpid())-\(Int(Date().timeIntervalSince1970))"
         locked { reportRequest = id }
         defer { locked { reportRequest = nil } }
-        var t = "===== MagicBridge Mac \(appVersion), \(Bridge.stamp.string(from: Date()))\n"
-            + "macOS: \(ProcessInfo.processInfo.operatingSystemVersionString)\n"
-        t += "status: \(status), PC: \(pcOnline ? "connected" : "NOT connected"), "
-            + "cables: \(cabled().joined(separator: ", "))\ndevices:\n"
-        for d in devices { t += "  \(d): connected=\(radio.connected(address(d)))\n" }
-        t += "--- Mac log\n\(logTail())\n\n"
+
+        let text = macReport()
         let end = Date().addingTimeInterval(pcOnline ? 20 : 0)
         while Date() < end && locked({ pcReport?.id != id }) {
             Thread.sleep(forTimeInterval: 0.1)
         }
-        let pc = locked { pcReport }
-        return t + (pc?.id == id
-            ? pc!.text
+
+        let answer = locked { pcReport }
+
+        return text + (answer?.id == id
+            ? answer!.text
             : "===== PC: no answer (is it on, and is MagicBridge running there?)")
+    }
+
+    private func macReport() -> String {
+        let system = ProcessInfo.processInfo.operatingSystemVersionString
+        let now = Bridge.stamp.string(from: Date())
+        var text = "===== MagicBridge Mac \(appVersion), \(now)\n"
+            + "macOS: \(system)\n"
+        text += "status: \(status), PC: \(pcOnline ? "connected" : "NOT connected"), "
+            + "cables: \(cabled().joined(separator: ", "))\ndevices:\n"
+        for device in devices {
+            text += "  \(device): connected=\(radio.connected(address(device)))\n"
+        }
+
+        return text + "--- Mac log\n\(logTail())\n\n"
     }
 }

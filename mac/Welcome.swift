@@ -15,26 +15,30 @@ struct WelcomeView: View {
                 1,
                 "Allow Bluetooth",
                 "Click Allow when macOS asks. MagicBridge can't move your devices without it.",
-                model.bluetooth)
+                model.bluetooth,
+            )
             step(
                 2,
                 "Choose your keyboard and mouse",
                 "The Settings window opens when you click Continue.",
-                !model.bridge.devices.isEmpty)
+                !model.bridge.devices.isEmpty,
+            )
             step(
                 3,
                 "Connect your PC",
                 "Leave Settings open. "
                     + "Install MagicBridge on the PC and choose your Mac there. "
                     + "If both show the same code, click Allow.",
-                model.server.key != nil)
+                model.server.key != nil,
+            )
             step(
                 4,
                 "Press \(model.keyName)",
                 "It moves keyboard and mouse to the other computer; "
                     + "Settings lets you choose another key. "
                     + "Unplug their cables first, and click the mouse once to wake it.",
-                false)
+                false,
+            )
             Divider()
             HStack {
                 Toggle("Start with Mac", isOn: $start).toggleStyle(.checkbox)
@@ -47,11 +51,16 @@ struct WelcomeView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func step(_ n: Int, _ title: String, _ text: String, _ ok: Bool) -> some View {
+    private func step(
+        _ number: Int,
+        _ title: String,
+        _ text: String,
+        _ done: Bool
+    ) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "\(n).circle.fill")
+            Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle.fill")
                 .font(.title2)
-                .foregroundStyle(ok ? Color.green : Color.accentColor)
+                .foregroundStyle(done ? Color.green : Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).bold()
                 Text(text)

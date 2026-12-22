@@ -8,27 +8,28 @@ import System
 
 struct Problem: LocalizedError {
     let errorDescription: String?
-    init(_ s: String) { errorDescription = s }
+    init(_ description: String) { errorDescription = description }
 }
 
 // The release file "version.txt": the version in the first line, then one
 // "<sha256> <file name>" line per file.
 struct Release {
     static let url = "https://github.com/shluboto/MagicBridge/releases/latest/download/"
-    let version: String, hashes: [String: String]
+    let version: String
+    let hashes: [String: String]
 
     init(_ text: String) throws {
         let lines = text.split(whereSeparator: \.isNewline).map(String.init)
-        guard let v = lines.first,
-              v.range(of: "^[0-9]+(\\.[0-9]+)+$", options: .regularExpression) != nil
+        guard let first = lines.first,
+              first.range(of: "^[0-9]+(\\.[0-9]+)+$", options: .regularExpression) != nil
         else { throw Problem("the version file can't be read") }
-        version = v
-        hashes = Dictionary(
-            lines.dropFirst()
-                .map { $0.split(separator: " ").map(String.init) }
-                .filter { $0.count == 2 }
-                .map { ($0[1], $0[0].lowercased()) },
-            uniquingKeysWith: { a, _ in a })
+
+        version = first
+        let pairs = lines.dropFirst()
+            .map { line in line.split(separator: " ").map(String.init) }
+            .filter { fields in fields.count == 2 }
+            .map { fields in (fields[1], fields[0].lowercased()) }
+        hashes = Dictionary(pairs, uniquingKeysWith: { earlier, _ in earlier })
     }
 
     func newer(than other: String) -> Bool {
@@ -41,29 +42,38 @@ struct Release {
         guard let want = hashes[file] else {
             throw Problem("\(file) is missing in this release")
         }
-        let d = try get(
-            Release.url.replacingOccurrences(
-                of: "latest/download", with: "download/v\(version)") + file)
-        guard SHA256.hash(data: d).map({ String(format: "%02x", $0) }).joined() == want
-        else { throw Problem("the download is damaged") }
-        return d
+
+        let folder = Release.url.replacingOccurrences(
+            of: "latest/download",
+            with: "download/v\(version)",
+        )
+        let content = try get(folder + file)
+        let hash = SHA256.hash(data: content).map { byte in String(format: "%02x", byte) }
+        guard hash.joined() == want else { throw Problem("the download is damaged") }
+
+        return content
     }
 
     static func download(_ address: String) throws -> Data {
         let done = DispatchSemaphore(value: 0)
         var result: Result<Data, Error> = .failure(Problem("no answer"))
-        let task = URLSession.shared.dataTask(with: URL(string: address)!) { d, r, e in
-            if let e {
-                result = .failure(e)
-            } else if let d, (r as? HTTPURLResponse).map({ $0.statusCode == 200 }) ?? true {
-                result = .success(d)
+        let url = URL(string: address)!
+        let task = URLSession.shared.dataTask(with: url) { data, response, error in
+            let found = (response as? HTTPURLResponse).map { http in http.statusCode == 200 }
+            if let error {
+                result = .failure(error)
+            } else if let data, found ?? true {
+                result = .success(data)
             } else {
                 result = .failure(Problem("the file isn't there"))
             }
+
             done.signal()
         }
+
         task.resume()
         done.wait()
+
         return try result.get()
     }
 }
@@ -72,45 +82,60 @@ enum Update {
     // Unpacks the archive next to the app and swaps the two. The old app stays until the new
     // one is complete.
     static func install(_ archive: Data, version: String, over app: URL) throws {
-        let fm = FileManager.default
-        let work = try fm.url(
+        let files = FileManager.default
+        let work = try files.url(
             for: .itemReplacementDirectory,
             in: .userDomainMask,
             appropriateFor: app,
-            create: true)
-        defer { try? fm.removeItem(at: work) }
+            create: true,
+        )
+        defer { try? files.removeItem(at: work) }
+
         let file = work.appendingPathComponent("update.aar")
-        let out = work.appendingPathComponent("new")
+        let output = work.appendingPathComponent("new")
         try archive.write(to: file)
-        try fm.createDirectory(at: out, withIntermediateDirectories: true)
-        try unpack(file, out)
-        let new = out.appendingPathComponent("MagicBridge.app")
-        try check(new, version)
-        _ = try fm.replaceItemAt(app, withItemAt: new)
+        try files.createDirectory(at: output, withIntermediateDirectories: true)
+        try unpack(file, output)
+        let newApp = output.appendingPathComponent("MagicBridge.app")
+        try check(newApp, version)
+
+        _ = try files.replaceItemAt(app, withItemAt: newApp)
     }
 
     private static func unpack(_ file: URL, _ folder: URL) throws {
         guard let read = ArchiveByteStream.fileStream(
-                path: FilePath(file.path), mode: .readOnly, options: [], permissions: []),
+                path: FilePath(file.path),
+                mode: .readOnly,
+                options: [],
+                permissions: [],
+              ),
               let plain = ArchiveByteStream.decompressionStream(readingFrom: read),
               let entries = ArchiveStream.decodeStream(readingFrom: plain),
               let write = ArchiveStream.extractStream(
-                extractingTo: FilePath(folder.path), flags: [.ignoreOperationNotPermitted])
+                extractingTo: FilePath(folder.path),
+                flags: [.ignoreOperationNotPermitted],
+              )
         else { throw Problem("the update can't be unpacked") }
+
         defer {
             try? write.close()
             try? entries.close()
             try? plain.close()
             try? read.close()
         }
+
         _ = try ArchiveStream.process(readingFrom: entries, writingTo: write)
     }
 
     // The unpacked app must be intact, be MagicBridge, and have the promised version.
     private static func check(_ app: URL, _ version: String) throws {
-        var code: SecStaticCode?, rule: SecRequirement?
+        var code: SecStaticCode?
+        var rule: SecRequirement?
         SecRequirementCreateWithString(
-            "identifier \"com.magicbridge.app\"" as CFString, [], &rule)
+            "identifier \"com.magicbridge.app\"" as CFString,
+            [],
+            &rule,
+        )
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == 0,
               let code,

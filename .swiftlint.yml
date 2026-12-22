@@ -1,0 +1,46 @@
+included:
+  - mac
+  - tests/mac
+
+line_length:
+  warning: 95
+  error: 95
+  ignores_comments: false
+
+trailing_comma:
+  mandatory_comma: true
+
+# Bridge (switching), LinkServer (the connection) and AppDelegate (the menu bar app) each do
+# one job; one statement per line and the blank-line paragraphs make them longer than the
+# defaults. Splitting them is a design change, not a lint fix.
+type_body_length:
+  warning: 400
+  error: 400
+
+file_length:
+  warning: 500
+  error: 500
+
+# A command dispatcher is one `case` per command (Bridge.answer): the switch is its shape.
+cyclomatic_complexity:
+  ignores_case_statements: true
+
+# The PC's request is decoded with String(decoding:as:), which never fails: invalid bytes
+# become U+FFFD and reach the dispatcher as an unknown command. The failable initialiser
+# the rule asks for would change that.
+disabled_rules:
+  - optional_data_string_conversion
+
+identifier_name:
+  min_length: 2
+  excluded: [i, x, y, id, ip, ok]
+
+# A multi-line block is followed by a blank line when code follows it in the same scope
+# (the same rule as daccord's).
+custom_rules:
+  blank_line_after_block:
+    name: Blank line after block
+    regex: '(?m)^\h*\}\h*\n\h*(?![\}\)\].]|else\b|catch\b|case\b|default\b|#(?:else|elseif|endif)\b|//|@unknown)\S'
+    excluded_match_kinds: [string, comment, doccomment]
+    message: A multi-line block is followed by a blank line when code follows it.
+    severity: error

@@ -9,15 +9,15 @@
 import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)
-let dir = URL(fileURLWithPath: CommandLine.arguments[1])
+let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 let port = UInt16(CommandLine.arguments[2])!
 
-func flag(_ n: String) -> Bool {
-    FileManager.default.fileExists(atPath: dir.appendingPathComponent(n).path)
+func flag(_ name: String) -> Bool {
+    FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
 }
 
-func take(_ n: String) {
-    try? FileManager.default.removeItem(at: dir.appendingPathComponent(n))
+func take(_ name: String) {
+    try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
 }
 
 final class FakeRadio: Radio {
@@ -26,58 +26,77 @@ final class FakeRadio: Radio {
     var ready: Bool { !flag("off") }
     let all = [("4c-57-00-00-00-01", "Test Mouse"), ("80-4a-00-00-00-02", "Test Keyboard")]
 
-    func on<T>(_ f: () -> T) -> T {
+    func locked<T>(_ body: () -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
-        return f()
+
+        return body()
     }
 
     func paired() -> [(address: String, name: String)] {
-        on { all.filter { here.contains($0.0) }.map { ($0.0, $0.1) } }
+        locked {
+            all
+                .filter { device in here.contains(device.0) }
+                .map { device in (device.0, device.1) }
+        }
     }
 
-    func connected(_ a: String) -> Bool { on { here.contains(a) } }
+    func connected(_ address: String) -> Bool { locked { here.contains(address) } }
 
-    func unpair(_ a: String) {
-        on { _ = here.remove(a) }
-        print("unpair \(a)")
+    func unpair(_ address: String) {
+        locked { _ = here.remove(address) }
+        print("unpair \(address)")
     }
 
-    func pair(_ a: String) -> Int32 {
-        if flag("stuck\(a.suffix(1))") { return 4 }
-        on { _ = here.insert(a) }
-        print("pair \(a)")
+    func pair(_ address: String) -> Int32 {
+        if flag("stuck\(address.suffix(1))") { return 4 }
+
+        locked { _ = here.insert(address) }
+        print("pair \(address)")
+
         return 0
     }
 
-    func connect(_ a: String) -> Int32 { 0 }
+    func connect(_ address: String) -> Int32 { 0 }
 }
 
 let radio = FakeRadio()
-radio.here = Set(radio.all.map { $0.0 })
+radio.here = Set(radio.all.map { device in device.0 })
 let bridge = Bridge(
-    dir: dir,
+    folder: folder,
     radio: radio,
     cabled: { flag("cable") ? ["Magic Keyboard"] : [] },
-    tell: { print("say: \($0)") })
+    tell: { text in print("say: \(text)") },
+)
 bridge.ackWait = 5
 bridge.grabWait = 2.5
 bridge.giveWait = 5
-bridge.devices = radio.all.map { "\($0.0) \($0.1)" }
+bridge.devices = radio.all.map { device in "\(device.0) \(device.1)" }
 let server = LinkServer(
-    dir: dir,
+    folder: folder,
     name: "Test Mac",
     allow: { pc, code in
         print("ask \(pc) \(code)")
         return !flag("refuse")
     },
-    handle: bridge.answer)
+    handle: bridge.answer,
+)
 server.pairing = !flag("closed")
 guard server.start(port: port) else {
     print("port in use")
     exit(1)
 }
+
 print("ready")
+
+// Writes what an action returns into a file of the folder, for the test to read.
+func answer(_ file: String, _ text: String) {
+    try? text.write(
+        to: folder.appendingPathComponent(file),
+        atomically: true,
+        encoding: .utf8,
+    )
+}
 
 while true {
     server.pairing = !flag("closed")
@@ -86,25 +105,23 @@ while true {
         bridge.toPC()
         print("done")
     }
+
     if flag("give") {
         take("give")
         bridge.bringHere()
         print("done")
     }
+
     if flag("report") {
         take("report")
-        try? bridge.report().write(
-            to: dir.appendingPathComponent("report.txt"),
-            atomically: true,
-            encoding: .utf8)
+        answer("report.txt", bridge.report())
     }
+
     if flag("ping") {
         take("ping")
-        try? bridge.test().write(
-            to: dir.appendingPathComponent("ping.txt"),
-            atomically: true,
-            encoding: .utf8)
+        answer("ping.txt", bridge.test())
     }
+
     if flag("quit") { exit(0) }
     Thread.sleep(forTimeInterval: 0.05)
 }

@@ -6,12 +6,13 @@ import IOBluetooth
 
 protocol Radio {
     var ready: Bool { get }
+
     // keyboards, mice and trackpads only: the PC switches on just their input service
     func paired() -> [(address: String, name: String)]
-    func connected(_ a: String) -> Bool
-    func unpair(_ a: String)
-    func pair(_ a: String) -> Int32
-    func connect(_ a: String) -> Int32
+    func connected(_ address: String) -> Bool
+    func unpair(_ address: String)
+    func pair(_ address: String) -> Int32
+    func connect(_ address: String) -> Int32
 }
 
 // Runs work on the main thread and waits for it. A run-loop block, not
@@ -20,20 +21,26 @@ protocol Radio {
 // ran.
 func onMain<T>(_ work: @escaping () -> T) -> T {
     if Thread.isMainThread { return work() }
-    let box = MainResult<T>(), done = DispatchSemaphore(value: 0)
+
+    let box = MainResult<T>()
+    let done = DispatchSemaphore(value: 0)
     CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) {
         box.result = work()
         done.signal()
     }
+
     CFRunLoopWakeUp(CFRunLoopGetMain())
     done.wait()
+
     return box.result!
 }
 
 private final class MainResult<T> { var result: T? }
 
-func isAddress(_ s: String) -> Bool {
-    s.range(of: "^[0-9a-fA-F]{2}([-:][0-9a-fA-F]{2}){5}$", options: .regularExpression) != nil
+func isAddress(_ text: String) -> Bool {
+    let pattern = "^[0-9a-fA-F]{2}([-:][0-9a-fA-F]{2}){5}$"
+
+    return text.range(of: pattern, options: .regularExpression) != nil
 }
 
 final class Pairing: NSObject {
@@ -62,57 +69,68 @@ struct MacRadio: Radio {
 
     func paired() -> [(address: String, name: String)] {
         onMain {
-            ((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? [])
-                .filter {
-                    $0.deviceClassMajor
-                        == BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorPeripheral)
-                }
-                .map { ($0.addressString ?? "", $0.name ?? "") }
+            let all = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
+            let peripheral = BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorPeripheral)
+
+            return all
+                .filter { device in device.deviceClassMajor == peripheral }
+                .map { device in (device.addressString ?? "", device.name ?? "") }
         }
     }
 
-    func connected(_ a: String) -> Bool {
-        onMain { IOBluetoothDevice(addressString: a)?.isConnected() ?? false }
+    func connected(_ address: String) -> Bool {
+        onMain { IOBluetoothDevice(addressString: address)?.isConnected() ?? false }
     }
 
-    func connect(_ a: String) -> Int32 {
-        onMain { IOBluetoothDevice(addressString: a)?.openConnection() ?? -1 }
+    func connect(_ address: String) -> Int32 {
+        onMain { IOBluetoothDevice(addressString: address)?.openConnection() ?? -1 }
     }
 
-    func unpair(_ a: String) {
+    func unpair(_ address: String) {
         onMain {
             let remove = Selector(("remove")) // private: macOS has no public call for this
-            if let d = IOBluetoothDevice(addressString: a), d.responds(to: remove) {
-                _ = d.perform(remove)
+            if let device = IOBluetoothDevice(addressString: address),
+               device.responds(to: remove) {
+                _ = device.perform(remove)
             }
         }
     }
 
     // IOBluetooth is used on the main thread, but the waiting happens on the calling
     // thread, so the menu and Settings stay usable.
-    func pair(_ a: String) -> Int32 {
-        guard let dp = onMain({ () -> (IOBluetoothDevice, IOBluetoothDevicePair)? in
-            guard let d = IOBluetoothDevice(addressString: a),
-                  let p = IOBluetoothDevicePair(device: d)
+    func pair(_ address: String) -> Int32 {
+        let found = onMain { () -> (IOBluetoothDevice, IOBluetoothDevicePair)? in
+            guard let device = IOBluetoothDevice(addressString: address),
+                  let pairing = IOBluetoothDevicePair(device: device)
             else { return nil }
-            return (d, p)
-        }) else { return -1 }
-        let (d, p) = dp, w = Pairing()
+
+            return (device, pairing)
+        }
+
+        guard let found else { return -1 }
+
+        let (device, pairing) = found
+        let watcher = Pairing()
         // macOS removes a pairing a moment after it was asked to: until then the device still
         // counts as paired.
-        wait(3) { !d.isPaired() }
-        let r = onMain {
-            p.delegate = w
-            return p.start()
+        wait(3) { !device.isPaired() }
+        let started = onMain {
+            pairing.delegate = watcher
+
+            return pairing.start()
         }
-        if r != 0 { return r }
+
+        if started != 0 { return started }
+
         // Only the device's own pairing counts: a finished message may belong to another
         // device's pairing.
-        wait(30) { d.isPaired() || (w.finished && w.result != 0) }
+        wait(30) { device.isPaired() || (watcher.finished && watcher.result != 0) }
+
         return onMain {
-            if d.isPaired() { return 0 }
-            p.stop()
-            return withExtendedLifetime(w) { w.finished ? w.result : -1 }
+            if device.isPaired() { return 0 }
+            pairing.stop()
+
+            return withExtendedLifetime(watcher) { watcher.finished ? watcher.result : -1 }
         }
     }
 
@@ -130,21 +148,37 @@ struct MacRadio: Radio {
 
 // Apple devices plugged in by cable: they don't answer over Bluetooth.
 func cabledDevices() -> [String] {
-    var it: io_iterator_t = 0
+    var iterator: io_iterator_t = 0
     var names = Set<String>()
-    guard IOServiceGetMatchingServices(
-        kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) == 0
-    else { return [] }
-    while case let s = IOIteratorNext(it), s != 0 {
-        if let n = IORegistryEntryCreateCFProperty(
-            s, "USB Product Name" as CFString, kCFAllocatorDefault, 0)?
-            .takeRetainedValue() as? String,
-           n.range(
-               of: "^Magic (Keyboard|Mouse|Trackpad)", options: .regularExpression) != nil {
-            names.insert(n)
+    let found = IOServiceGetMatchingServices(
+        kIOMainPortDefault,
+        IOServiceMatching("IOUSBHostDevice"),
+        &iterator,
+    )
+    guard found == 0 else { return [] }
+
+    while case let service = IOIteratorNext(iterator), service != 0 {
+        let pattern = "^Magic (Keyboard|Mouse|Trackpad)"
+        if let name = productName(service),
+           name.range(of: pattern, options: .regularExpression) != nil {
+            names.insert(name)
         }
-        IOObjectRelease(s)
+
+        IOObjectRelease(service)
     }
-    IOObjectRelease(it)
+
+    IOObjectRelease(iterator)
+
     return names.sorted()
+}
+
+private func productName(_ service: io_object_t) -> String? {
+    let property = IORegistryEntryCreateCFProperty(
+        service,
+        "USB Product Name" as CFString,
+        kCFAllocatorDefault,
+        0,
+    )
+
+    return property?.takeRetainedValue() as? String
 }

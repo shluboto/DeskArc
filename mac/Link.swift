@@ -7,63 +7,83 @@ import Security
 
 private struct Broken: Error {}
 
-private func random(_ n: Int) -> Data {
-    var d = Data(count: n)
-    _ = d.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, n, $0.baseAddress!) }
-    return d
+private func random(_ count: Int) -> Data {
+    var bytes = Data(count: count)
+    _ = bytes.withUnsafeMutableBytes { buffer in
+        SecRandomCopyBytes(kSecRandomDefault, count, buffer.baseAddress!)
+    }
+
+    return bytes
 }
 
-private func sha(_ d: Data) -> Data { Data(SHA256.hash(data: d)) }
+private func sha(_ data: Data) -> Data { Data(SHA256.hash(data: data)) }
 
 private func hmac(_ key: Data, _ parts: Data...) -> Data {
-    Data(HMAC<SHA256>.authenticationCode(
-        for: parts.reduce(Data(), +), using: SymmetricKey(data: key)))
+    let code = HMAC<SHA256>.authenticationCode(
+        for: parts.reduce(Data(), +),
+        using: SymmetricKey(data: key),
+    )
+
+    return Data(code)
 }
 
-private func same(_ a: Data, _ b: Data) -> Bool {
-    a.count == b.count && zip(a, b).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
+// Compares in constant time, so the time taken tells nothing about the bytes.
+private func same(_ first: Data, _ second: Data) -> Bool {
+    guard first.count == second.count else { return false }
+
+    let difference = zip(first, second).reduce(UInt8(0)) { result, pair in
+        result | (pair.0 ^ pair.1)
+    }
+
+    return difference == 0
 }
 
-private func count(_ n: UInt64) -> Data { withUnsafeBytes(of: n.bigEndian) { Data($0) } }
+private func count(_ number: UInt64) -> Data {
+    withUnsafeBytes(of: number.bigEndian) { bytes in Data(bytes) }
+}
 
-private func aes(_ op: Int, _ key: Data, _ iv: Data, _ input: Data) throws -> Data {
-    var out = Data(count: input.count + 16), n = 0
-    let size = out.count
-    let r = out.withUnsafeMutableBytes { o in
-        input.withUnsafeBytes { i in
-            key.withUnsafeBytes { k in
-                iv.withUnsafeBytes { v in
+private func aes(_ operation: Int, _ key: Data, _ iv: Data, _ input: Data) throws -> Data {
+    var output = Data(count: input.count + 16)
+    var written = 0
+    let size = output.count
+    let status = output.withUnsafeMutableBytes { outputBytes in
+        input.withUnsafeBytes { inputBytes in
+            key.withUnsafeBytes { keyBytes in
+                iv.withUnsafeBytes { ivBytes in
                     CCCrypt(
-                        CCOperation(op),
+                        CCOperation(operation),
                         CCAlgorithm(kCCAlgorithmAES),
                         CCOptions(kCCOptionPKCS7Padding),
-                        k.baseAddress,
+                        keyBytes.baseAddress,
                         32,
-                        v.baseAddress,
-                        i.baseAddress,
+                        ivBytes.baseAddress,
+                        inputBytes.baseAddress,
                         input.count,
-                        o.baseAddress,
+                        outputBytes.baseAddress,
                         size,
-                        &n)
+                        &written,
+                    )
                 }
             }
         }
     }
-    guard r == kCCSuccess else { throw Broken() }
-    return out.prefix(n)
+
+    guard status == kCCSuccess else { throw Broken() }
+
+    return output.prefix(written)
 }
 
 // One TCP connection with length-prefixed messages.
 private final class Wire {
-    let fd: Int32
+    let socket: Int32
 
-    init(_ fd: Int32) {
-        self.fd = fd
+    init(_ socket: Int32) {
+        self.socket = socket
         timeout(10)
         // A PC that sleeps or left the network without closing is noticed in seconds, not
         // when macOS gives up retrying (minutes).
-        var drop: Int32 = 10
-        setsockopt(fd, IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &drop, 4)
+        var dropAfter: Int32 = 10
+        setsockopt(socket, IPPROTO_TCP, TCP_RXT_CONNDROPTIME, &dropAfter, 4)
     }
 
     // A connection is a stranger until it proved the key (or pairs, which the Mac's user
@@ -74,68 +94,82 @@ private final class Wire {
     func settle() -> Bool {
         gate.lock()
         defer { gate.unlock() }
+
         if settled { return false }
         settled = true
+
         return true
     }
 
-    func timeout(_ s: Int) {
-        for o in [SO_RCVTIMEO, SO_SNDTIMEO] {
-            var t = timeval(tv_sec: s, tv_usec: 0)
-            setsockopt(fd, SOL_SOCKET, o, &t, socklen_t(MemoryLayout<timeval>.size))
+    func timeout(_ seconds: Int) {
+        for option in [SO_RCVTIMEO, SO_SNDTIMEO] {
+            var time = timeval(tv_sec: seconds, tv_usec: 0)
+            let size = socklen_t(MemoryLayout<timeval>.size)
+            setsockopt(socket, SOL_SOCKET, option, &time, size)
         }
     }
 
-    func write(_ d: Data) throws {
-        let all = withUnsafeBytes(of: UInt32(d.count).bigEndian) { Data($0) } + d
-        try all.withUnsafeBytes { b in
-            var p = 0
-            while p < all.count {
-                let n = send(fd, b.baseAddress! + p, all.count - p, 0)
-                if n <= 0 { throw Broken() }
-                p += n
+    func write(_ message: Data) throws {
+        let length = withUnsafeBytes(of: UInt32(message.count).bigEndian) { bytes in
+            Data(bytes)
+        }
+
+        let all = length + message
+        try all.withUnsafeBytes { buffer in
+            var position = 0
+            while position < all.count {
+                let start = buffer.baseAddress! + position
+                let sent = send(socket, start, all.count - position, 0)
+                if sent <= 0 { throw Broken() }
+                position += sent
             }
         }
     }
 
-    private func exactly(_ n: Int) throws -> Data {
-        var d = Data(count: n)
-        try d.withUnsafeMutableBytes { b in
-            var p = 0
-            while p < n {
-                let r = recv(fd, b.baseAddress! + p, n - p, 0)
-                if r <= 0 { throw Broken() }
-                p += r
+    private func exactly(_ count: Int) throws -> Data {
+        var bytes = Data(count: count)
+        try bytes.withUnsafeMutableBytes { buffer in
+            var position = 0
+            while position < count {
+                let start = buffer.baseAddress! + position
+                let received = recv(socket, start, count - position, 0)
+                if received <= 0 { throw Broken() }
+                position += received
             }
         }
-        return d
+
+        return bytes
     }
 
     func read(max: Int) throws -> Data {
-        let n = try exactly(4).reduce(0) { $0 << 8 | Int($1) }
-        guard n <= max else { throw Broken() }
-        return n == 0 ? Data() : try exactly(n)
+        let length = try exactly(4).reduce(0) { result, byte in result << 8 | Int(byte) }
+        guard length <= max else { throw Broken() }
+
+        return length == 0 ? Data() : try exactly(length)
     }
 }
 
 final class LinkServer {
     static let defaultPort: UInt16 = 48216
-    let keyFile: URL, name: String
+    let keyFile: URL
+    let name: String
     let handle: (String, (String) -> Bool) -> Void
     // Asks the user on this Mac whether the PC shows the same code. Only called while
     // `pairing` is on.
     let allow: (_ pc: String, _ code: String) -> Bool
     private let lock = NSLock()
-    private var open = false, asking = false, connections = 0
+    private var open = false
+    private var asking = false
+    private var connections = 0
     private var strangers: [in_addr_t: Int] = [:]
 
     init(
-        dir: URL,
+        folder: URL,
         name: String,
         allow: @escaping (String, String) -> Bool,
         handle: @escaping (String, (String) -> Bool) -> Void
     ) {
-        keyFile = dir.appendingPathComponent("pc.key")
+        keyFile = folder.appendingPathComponent("pc.key")
         self.name = name
         self.allow = allow
         self.handle = handle
@@ -146,8 +180,10 @@ final class LinkServer {
         get {
             lock.lock()
             defer { lock.unlock() }
+
             return open
         }
+
         set {
             lock.lock()
             open = newValue
@@ -155,80 +191,102 @@ final class LinkServer {
         }
     }
 
-    var key: Data? { (try? Data(contentsOf: keyFile)).flatMap { $0.count == 32 ? $0 : nil } }
+    var key: Data? {
+        let saved = try? Data(contentsOf: keyFile)
 
-    private func save(_ k: Data) throws {
+        return saved.flatMap { key in key.count == 32 ? key : nil }
+    }
+
+    private func save(_ key: Data) throws {
         try? FileManager.default.removeItem(at: keyFile)
-        guard FileManager.default.createFile(
-            atPath: keyFile.path, contents: k, attributes: [.posixPermissions: 0o600])
-        else { throw Broken() }
+        let created = FileManager.default.createFile(
+            atPath: keyFile.path,
+            contents: key,
+            attributes: [.posixPermissions: 0o600],
+        )
+        guard created else { throw Broken() }
     }
 
     func start(port: UInt16 = LinkServer.defaultPort) -> Bool {
         signal(SIGPIPE, SIG_IGN)
-        let s = socket(AF_INET, SOCK_STREAM, 0)
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
         var yes: Int32 = 1
-        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, 4)
-        var a = sockaddr_in()
-        a.sin_family = sa_family_t(AF_INET)
-        a.sin_port = port.bigEndian
-        a.sin_addr.s_addr = INADDR_ANY
-        let ok = withUnsafePointer(to: &a) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, 4)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = INADDR_ANY
+        let bound = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+                bind(listener, socketAddress, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        guard ok == 0, listen(s, 16) == 0 else {
-            close(s)
+
+        guard bound == 0, listen(listener, 16) == 0 else {
+            close(listener)
             return false
         }
+
         Thread.detachNewThread { [self] in
-            while true {
-                var peer = sockaddr_in(), size = socklen_t(MemoryLayout<sockaddr_in>.size)
-                let c = withUnsafeMutablePointer(to: &peer) {
-                    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        accept(s, $0, &size)
-                    }
-                }
-                if c < 0 {
-                    Thread.sleep(forTimeInterval: 0.2)
-                    continue
-                }
-                // Until a connection proves the key it is a stranger: 4 at a time from
-                // one computer, 16 in all, 15 s each. So another device in the network
-                // can't take the places the PC needs.
-                let from = peer.sin_addr.s_addr
-                lock.lock()
-                let full = connections >= 32
-                    || strangers.values.reduce(0, +) >= 16
-                    || strangers[from, default: 0] >= 4
-                if !full {
-                    connections += 1
-                    strangers[from, default: 0] += 1
-                }
-                lock.unlock()
-                if full {
-                    close(c)
-                    continue
-                }
-                let w = Wire(c)
-                DispatchQueue.global().asyncAfter(deadline: .now() + 15) { [self] in
-                    if w.settle() {
-                        known(from)
-                        shutdown(c, SHUT_RDWR)
-                    }
-                }
-                Thread.detachNewThread { [self] in
-                    try? serve(w, from)
-                    if w.settle() { known(from) }
-                    close(c)
-                    lock.lock()
-                    connections -= 1
-                    lock.unlock()
-                }
+            while true { acceptNext(listener) }
+        }
+
+        return true
+    }
+
+    private func acceptNext(_ listener: Int32) {
+        var peer = sockaddr_in()
+        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let connection = withUnsafeMutablePointer(to: &peer) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { socketAddress in
+                accept(listener, socketAddress, &size)
             }
         }
-        return true
+
+        if connection < 0 {
+            Thread.sleep(forTimeInterval: 0.2)
+            return
+        }
+
+        let from = peer.sin_addr.s_addr
+        guard admit(from) else {
+            close(connection)
+            return
+        }
+
+        let wire = Wire(connection)
+        DispatchQueue.global().asyncAfter(deadline: .now() + 15) { [self] in
+            if wire.settle() {
+                known(from)
+                shutdown(connection, SHUT_RDWR)
+            }
+        }
+
+        Thread.detachNewThread { [self] in
+            try? serve(wire, from)
+            if wire.settle() { known(from) }
+            close(connection)
+            lock.lock()
+            connections -= 1
+            lock.unlock()
+        }
+    }
+
+    // Until a connection proves the key it is a stranger: 4 at a time from one computer, 16
+    // in all, 15 s each. So another device in the network can't take the places the PC needs.
+    private func admit(_ from: in_addr_t) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+
+        let full = connections >= 32
+            || strangers.values.reduce(0, +) >= 16
+            || strangers[from, default: 0] >= 4
+        if !full {
+            connections += 1
+            strangers[from, default: 0] += 1
+        }
+
+        return !full
     }
 
     private func known(_ from: in_addr_t) {
@@ -238,127 +296,179 @@ final class LinkServer {
         lock.unlock()
     }
 
-    private func serve(_ w: Wire, _ from: in_addr_t) throws {
-        let first = try w.read(max: 4096)
-        let f = (String(data: first, encoding: .utf8) ?? "")
+    private func serve(_ wire: Wire, _ from: in_addr_t) throws {
+        let first = try wire.read(max: 4096)
+        let fields = (String(data: first, encoding: .utf8) ?? "")
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
-        switch f.first {
+        switch fields.first {
         case "MB1 hello":
-            try w.write(Data("MB1 \(name)".utf8))
-        case "MB1 pair" where f.count == 5:
-            try pair(w, first, f, from)
-        case "MB1 open" where f.count == 3:
-            try session(w, f, from)
+            try wire.write(Data("MB1 \(name)".utf8))
+        case "MB1 pair" where fields.count == 5:
+            try pair(wire, first, fields, from)
+        case "MB1 open" where fields.count == 3:
+            try session(wire, fields, from)
         default:
             throw Broken()
         }
     }
 
-    private func pair(_ w: Wire, _ first: Data, _ f: [String], _ from: in_addr_t) throws {
+    private func pair(
+        _ wire: Wire,
+        _ first: Data,
+        _ fields: [String],
+        _ from: in_addr_t
+    ) throws {
         lock.lock()
         let free = open && !asking
         if free { asking = true }
         lock.unlock()
         guard free else {
-            return try w.write(
-                Data("no\nopen Settings in the MagicBridge menu on the Mac first".utf8))
+            let refusal = "no\nopen Settings in the MagicBridge menu on the Mac first"
+            return try wire.write(Data(refusal.utf8))
         }
+
         defer {
             lock.lock()
             asking = false
             lock.unlock()
         }
-        if w.settle() { known(from) } // the Mac's user answers it, which may take a while
-        guard let n = Data(base64Encoded: f[2]),
-              n.count == 256,
-              let e = Data(base64Encoded: f[3]),
-              let promise = Data(base64Encoded: f[4])
+
+        if wire.settle() { known(from) } // the Mac's user answers it, which may take a while
+        guard let modulus = Data(base64Encoded: fields[2]),
+              modulus.count == 256,
+              let exponent = Data(base64Encoded: fields[3]),
+              let promise = Data(base64Encoded: fields[4])
         else { throw Broken() }
-        let k = random(32)
-        let second = Data((random(32).base64EncodedString()
+
+        let key = random(32)
+        let encryptedKey = try encrypt(key, modulus, exponent)
+        let secondText = random(32).base64EncodedString()
             + "\n"
-            + (try encrypt(k, n, e)).base64EncodedString()).utf8)
-        try w.write(second)
-        let np = try w.read(max: 64)
+            + encryptedKey.base64EncodedString()
+        let second = Data(secondText.utf8)
+        try wire.write(second)
+        let pcNumber = try wire.read(max: 64)
         // the PC may not choose its number after seeing this Mac's
-        guard same(sha(np), promise) else { throw Broken() }
-        let h = sha(sha(first) + sha(second) + np)
-        let code = String(
-            format: "%06d",
-            h.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) } % 1_000_000)
+        guard same(sha(pcNumber), promise) else { throw Broken() }
+
+        let transcript = sha(sha(first) + sha(second) + pcNumber)
+        let shownCode = code(transcript)
         let asked = Date()
-        guard allow(String(f[1].prefix(60)), code) else { return try w.write(Data("no".utf8)) }
+        let pcName = String(fields[1].prefix(60))
+        guard allow(pcName, shownCode) else { return try wire.write(Data("no".utf8)) }
+
         // The PC waits 180 s for the answer, and the key counts only once it has it:
         // otherwise the old pairing would be lost.
         guard Date().timeIntervalSince(asked) < 170 else { throw Broken() }
-        try w.write(
-            Data(("ok\n" + hmac(k, Data("paired".utf8), h).base64EncodedString()).utf8))
-        try save(k)
+
+        let proof = hmac(key, Data("paired".utf8), transcript).base64EncodedString()
+        try wire.write(Data(("ok\n" + proof).utf8))
+        try save(key)
     }
 
-    private func encrypt(_ k: Data, _ n: Data, _ e: Data) throws -> Data {
-        func der(_ tag: UInt8, _ d: Data) -> Data {
-            let len = d.count < 128
-                ? [UInt8(d.count)]
-                : d.count < 256
-                    ? [0x81, UInt8(d.count)]
-                    : [0x82, UInt8(d.count >> 8), UInt8(d.count & 255)]
-            return Data([tag] + len) + d
+    // The six digits both computers show, made from everything sent.
+    private func code(_ transcript: Data) -> String {
+        let number = transcript.prefix(4).reduce(UInt32(0)) { result, byte in
+            result << 8 | UInt32(byte)
         }
-        func int(_ d: Data) -> Data { der(2, (d.first ?? 0) >= 0x80 ? Data([0]) + d : d) }
+
+        return String(format: "%06d", number % 1_000_000)
+    }
+
+    private func encrypt(_ key: Data, _ modulus: Data, _ exponent: Data) throws -> Data {
+        func der(_ tag: UInt8, _ content: Data) -> Data {
+            let length = content.count < 128
+                ? [UInt8(content.count)]
+                : content.count < 256
+                    ? [0x81, UInt8(content.count)]
+                    : [0x82, UInt8(content.count >> 8), UInt8(content.count & 255)]
+
+            return Data([tag] + length) + content
+        }
+
+        func integer(_ bytes: Data) -> Data {
+            der(2, (bytes.first ?? 0) >= 0x80 ? Data([0]) + bytes : bytes)
+        }
+
         let attributes = [
             kSecAttrKeyType: kSecAttrKeyTypeRSA,
             kSecAttrKeyClass: kSecAttrKeyClassPublic,
         ] as CFDictionary
-        guard let key = SecKeyCreateWithData(
-                der(0x30, int(n) + int(e)) as CFData, attributes, nil),
-              let c = SecKeyCreateEncryptedData(
-                key, .rsaEncryptionOAEPSHA1, k as CFData, nil)
+        let publicKeyData = der(0x30, integer(modulus) + integer(exponent))
+        guard let publicKey = SecKeyCreateWithData(publicKeyData as CFData, attributes, nil),
+              let encrypted = SecKeyCreateEncryptedData(
+                publicKey,
+                .rsaEncryptionOAEPSHA1,
+                key as CFData,
+                nil,
+              )
         else { throw Broken() }
-        return c as Data
+
+        return encrypted as Data
     }
 
-    private func session(_ w: Wire, _ f: [String], _ from: in_addr_t) throws {
-        guard let k = key,
-              f[1] == sha(k).prefix(8).map({ String(format: "%02x", $0) }).joined(),
-              let nc = Data(base64Encoded: f[2]),
-              nc.count == 32
+    private func session(_ wire: Wire, _ fields: [String], _ from: in_addr_t) throws {
+        guard let key,
+              fields[1] == keyId(key),
+              let pcNumber = Data(base64Encoded: fields[2]),
+              pcNumber.count == 32
         else {
-            return try w.write(Data("unknown".utf8))
+            return try wire.write(Data("unknown".utf8))
         }
-        let ns = random(32), both = nc + ns
-        func derive(_ s: String) -> Data { hmac(k, Data(s.utf8), both) }
-        try w.write(Data(
-            (ns.base64EncodedString() + "\n" + derive("server").base64EncodedString()).utf8))
-        guard same(try w.read(max: 64), derive("client")) else { throw Broken() }
-        if w.settle() { known(from) }
 
-        let frame = try w.read(max: 1 << 20)
-        guard frame.count >= 64,
-              same(
-                Data(frame.suffix(32)),
-                hmac(derive("c-mac"), count(0), Data(frame.dropLast(32))))
-        else { throw Broken() }
-        let body = Data(frame.dropLast(32))
-        let request = String(
-            decoding: try aes(
-                kCCDecrypt, derive("c-enc"), Data(body.prefix(16)), Data(body.dropFirst(16))),
-            as: UTF8.self)
+        let macNumber = random(32)
+        let both = pcNumber + macNumber
+        func derive(_ purpose: String) -> Data { hmac(key, Data(purpose.utf8), both) }
+        let greeting = macNumber.base64EncodedString()
+            + "\n"
+            + derive("server").base64EncodedString()
+        try wire.write(Data(greeting.utf8))
+        guard same(try wire.read(max: 64), derive("client")) else { throw Broken() }
 
-        let enc = derive("s-enc"), mac = derive("s-mac")
+        if wire.settle() { known(from) }
+
+        let request = try readRequest(wire, derive)
+        let encryptionKey = derive("s-enc")
+        let macKey = derive("s-mac")
         var sent: UInt64 = 0
-        func reply(_ s: String) -> Bool {
+        func reply(_ text: String) -> Bool {
             do {
-                let iv = random(16), b = iv + (try aes(kCCEncrypt, enc, iv, Data(s.utf8)))
-                try w.write(b + hmac(mac, count(sent), b))
+                let iv = random(16)
+                let body = iv + (try aes(kCCEncrypt, encryptionKey, iv, Data(text.utf8)))
+                try wire.write(body + hmac(macKey, count(sent), body))
                 sent += 1
+
                 return true
             } catch {
                 return false
             }
         }
-        handle(request) { reply("L" + $0) }
+
+        handle(request) { line in reply("L" + line) }
         _ = reply("E")
+    }
+
+    // Names the key without giving it away: the first 8 bytes of its hash, in hex.
+    private func keyId(_ key: Data) -> String {
+        sha(key).prefix(8).map { byte in String(format: "%02x", byte) }.joined()
+    }
+
+    // The one encrypted request of a session: IV, text and an HMAC over message counter 0.
+    private func readRequest(_ wire: Wire, _ derive: (String) -> Data) throws -> String {
+        let frame = try wire.read(max: 1 << 20)
+        let body = Data(frame.dropLast(32))
+        guard frame.count >= 64,
+              same(Data(frame.suffix(32)), hmac(derive("c-mac"), count(0), body))
+        else { throw Broken() }
+
+        let text = try aes(
+            kCCDecrypt,
+            derive("c-enc"),
+            Data(body.prefix(16)),
+            Data(body.dropFirst(16)),
+        )
+
+        return String(decoding: text, as: UTF8.self)
     }
 }

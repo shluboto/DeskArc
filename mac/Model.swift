@@ -4,8 +4,10 @@ import Carbon
 
 final class Model: ObservableObject {
     struct Device: Identifiable {
-        let id: String, name: String
-        var chosen: Bool, here: Bool
+        let id: String
+        let name: String
+        var chosen: Bool
+        var here: Bool
     }
 
     @Published var bluetooth = false
@@ -26,7 +28,9 @@ final class Model: ObservableObject {
     @Published var keyName = "F16"
     var setKey: (Hotkey, String) -> String? = { _, _ in nil }
     var pauseKey: (Bool) -> Void = { _ in }
-    let bridge: Bridge, server: LinkServer, system: System
+    let bridge: Bridge
+    let server: LinkServer
+    let system: System
     private var timer: Timer?
 
     // What macOS decides; the tests put their own in.
@@ -36,22 +40,27 @@ final class Model: ObservableObject {
         var setStartAtLogin: (Bool) throws -> Void
     }
 
-    init(_ b: Bridge, _ s: LinkServer, _ y: System) {
-        bridge = b
-        server = s
-        system = y
+    init(_ bridge: Bridge, _ server: LinkServer, _ system: System) {
+        self.bridge = bridge
+        self.server = server
+        self.system = system
     }
 
     func open() {
         refresh()
         if bridge.devices.isEmpty { // suggest Apple's keyboards and pointing devices
-            for d in devices
-            where d.name.range(
-                of: "magic (keyboard|mouse|trackpad)",
-                options: [.regularExpression, .caseInsensitive]) != nil {
-                choose(d, true)
+            let apple = devices.filter { device in
+                device.name.range(
+                    of: "magic (keyboard|mouse|trackpad)",
+                    options: [.regularExpression, .caseInsensitive],
+                ) != nil
+            }
+
+            for device in apple {
+                choose(device, true)
             }
         }
+
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.refresh()
         }
@@ -66,22 +75,7 @@ final class Model: ObservableObject {
     func refresh() {
         denied = system.bluetoothDenied()
         bluetooth = bridge.radio.ready
-        let paired = bluetooth ? bridge.radio.paired() : []
-        let lines = bridge.devices.map {
-            $0.split(separator: " ", maxSplits: 1).map(String.init)
-        }
-        var list = lines.map { l in
-            Device(
-                id: l[0].lowercased(),
-                name: l.count > 1 ? l[1] : l[0],
-                chosen: true,
-                here: paired.contains { $0.address.lowercased() == l[0].lowercased() })
-        }
-        for p in paired where !list.contains(where: { $0.id == p.address.lowercased() }) {
-            list.append(
-                Device(id: p.address.lowercased(), name: p.name, chosen: false, here: true))
-        }
-        devices = list
+        devices = deviceList()
         notSetUp = server.key == nil
         pc = bridge.pcOnline
             ? "Connected"
@@ -91,20 +85,49 @@ final class Model: ObservableObject {
         atLogin = system.startsAtLogin()
     }
 
-    func choose(_ d: Device, _ on: Bool) {
-        var lines = bridge.devices.filter { !$0.lowercased().hasPrefix(d.id) }
-        if on { lines.append("\(d.id) \(d.name)") }
+    // The chosen devices first, then the other ones paired with this Mac.
+    private func deviceList() -> [Device] {
+        let paired = bluetooth ? bridge.radio.paired() : []
+        let lines = bridge.devices.map { line in
+            line.split(separator: " ", maxSplits: 1).map(String.init)
+        }
+
+        var list = lines.map { fields in
+            let id = fields[0].lowercased()
+
+            return Device(
+                id: id,
+                name: fields.count > 1 ? fields[1] : fields[0],
+                chosen: true,
+                here: paired.contains { device in device.address.lowercased() == id },
+            )
+        }
+
+        for device in paired {
+            let id = device.address.lowercased()
+            if list.contains(where: { chosen in chosen.id == id }) { continue }
+
+            list.append(Device(id: id, name: device.name, chosen: false, here: true))
+        }
+
+        return list
+    }
+
+    func choose(_ device: Device, _ chosen: Bool) {
+        var lines = bridge.devices.filter { line in !line.lowercased().hasPrefix(device.id) }
+        if chosen { lines.append("\(device.id) \(device.name)") }
         bridge.devices = lines
+
         refresh()
     }
 
     @Published var keyProblem: String?
     private var monitor: Any?
 
-    func choose(_ k: Hotkey, _ name: String) {
-        keyProblem = setKey(k, name)
+    func choose(_ key: Hotkey, _ name: String) {
+        keyProblem = setKey(key, name)
         if keyProblem == nil {
-            key = k
+            self.key = key
             keyName = name
         }
     }
@@ -114,11 +137,13 @@ final class Model: ObservableObject {
         recording = true
         keyProblem = nil
         pauseKey(true)
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.pressed(
-                code: e.keyCode,
-                flags: e.modifierFlags,
-                chars: e.charactersIgnoringModifiers ?? "")
+                code: event.keyCode,
+                flags: event.modifierFlags,
+                chars: event.charactersIgnoringModifiers ?? "",
+            )
+
             return nil
         }
     }
@@ -126,17 +151,19 @@ final class Model: ObservableObject {
     // The key pressed while recording: Esc alone cancels.
     func pressed(code: UInt16, flags: NSEvent.ModifierFlags, chars: String) {
         stopRecording()
-        if code == 53 && flags.intersection(.deviceIndependentFlagsMask).isEmpty { return }
+        if code == 53 && flags.isDisjoint(with: .deviceIndependentFlagsMask) { return }
+
         let mods = (flags.contains(.command) ? cmdKey : 0)
             | (flags.contains(.option) ? optionKey : 0)
             | (flags.contains(.control) ? controlKey : 0)
             | (flags.contains(.shift) ? shiftKey : 0)
-        let k = Hotkey(code: UInt32(code), mods: UInt32(mods))
-        choose(k, k.name(char: chars))
+        let key = Hotkey(code: UInt32(code), mods: UInt32(mods))
+
+        choose(key, key.name(char: chars))
     }
 
     func stopRecording() {
-        if let m = monitor { NSEvent.removeMonitor(m) }
+        if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         recording = false
         pauseKey(false)
@@ -145,17 +172,18 @@ final class Model: ObservableObject {
     func test() {
         testResult = "Testing…"
         DispatchQueue.global().async { [self] in
-            let r = bridge.test()
-            DispatchQueue.main.async { self.testResult = r }
+            let result = bridge.test()
+            DispatchQueue.main.async { self.testResult = result }
         }
     }
 
-    func login(_ on: Bool) {
+    func login(_ start: Bool) {
         do {
-            try system.setStartAtLogin(on)
+            try system.setStartAtLogin(start)
         } catch {
             bridge.log("start at login: \(error.localizedDescription)")
         }
+
         refresh()
     }
 }
