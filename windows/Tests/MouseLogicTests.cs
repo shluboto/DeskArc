@@ -53,10 +53,8 @@ public class MouseLogicTests
     }
 
     [Fact]
-    public void FnReversesTheDrag()
+    public void MovingWithFnHeldScrollsWithoutTheRightButton()
     {
-        Play(MouseMsg.RightDown, 0, 0, 0, false);
-
         Assert.Equal("block Wheel-60", Play(MouseMsg.Move, 0, 10, 0, true));
     }
 
@@ -67,9 +65,6 @@ public class MouseLogicTests
 
         Assert.Equal("block Wheel-120", Play(MouseMsg.Wheel, 0, 0, 120, false));
         Assert.Equal("block HWheel-120", Play(MouseMsg.HWheel, 0, 0, 120, false));
-
-        Play(MouseMsg.RightDown, 0, 0, 0, false);
-
         Assert.Equal("block Wheel60", Play(MouseMsg.Move, 0, 10, 0, true));
     }
 
