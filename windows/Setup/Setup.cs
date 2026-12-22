@@ -421,7 +421,8 @@ static class Setup
             steps.Add("On the Mac: install MagicBridge, open it and leave its Settings window "
                 + "open.");
             steps.Add("On the PC: click Finish and choose your Mac in the window that opens. "
-                + "If both computers show the same code, click Allow on the Mac.");
+                + "If both computers show the same code, click Allow on the Mac, then Yes "
+                + "on the PC.");
         }
 
         steps.Add("Press F16 to move keyboard and mouse to the other computer, "
