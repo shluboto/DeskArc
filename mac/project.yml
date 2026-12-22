@@ -1,0 +1,28 @@
+# The Mac app as an Xcode project: xcodegen generates MagicBridge.xcodeproj from this file
+# (git keeps only this file). The app is App/ plus the logic in Sources/MagicBridgeCore, which
+# the Swift package tests.
+name: MagicBridge
+options:
+  deploymentTarget:
+    macOS: "13.0"
+targets:
+  MagicBridge:
+    type: application
+    platform: macOS
+    sources:
+      - App
+      - Sources/MagicBridgeCore
+      - path: ../shared/MagicBridge.icns
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: App/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.magicbridge.app
+        PRODUCT_NAME: MagicBridge
+        SWIFT_VERSION: "5.0"
+        # Signed without a certificate, with a fixed requirement: macOS then recognises the
+        # next build as the same app, so the Bluetooth permission stays.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        OTHER_CODE_SIGN_FLAGS: '"-r=designated => identifier \"com.magicbridge.app\""'
+        ENABLE_HARDENED_RUNTIME: NO

@@ -8,21 +8,23 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
 ## Rules
 - Both apps install and run like ordinary Windows and Mac apps. No PowerShell, `.cmd` or shell scripts and no command-line
   tools at run time, not even hidden: use the system's own interfaces. Scripts are only for building and testing.
-- The app was called KeyBridge before. The old name stays only where an old setup is replaced: `mac/KeyBridge.swift`,
-  `setup/Setup.cs`, `setup/ScrollDriver.cs`, `Config.TakeOver` in `src/App.cs`.
-- The version is in `src/App.cs`, `src/Switcher.cs`, `setup/Setup.cs` (twice), `mac/Bridge.swift` and `mac/Info.plist`;
-  `release.sh` checks that they agree. A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag
-  when the owner says so.
-- Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. `tests/run.sh` lists the measured
-  files and fails below its limits (per file and together). Don't move logic out of them to raise the number.
+- The app was called KeyBridge before. The old name stays only where an old setup is replaced:
+  `mac/Sources/MagicBridgeCore/KeyBridge.swift`, `windows/Setup/Setup.cs`, `windows/Setup/ScrollDriver.cs`,
+  `Config.TakeOver` in `windows/App/App.cs`.
+- The version is in `windows/App/App.cs`, `windows/App/Switcher.cs`, `windows/Setup/Setup.cs` (twice),
+  `mac/Sources/MagicBridgeCore/Bridge.swift` and `mac/App/Info.plist`; `windows/Tests/VersionTests.cs` checks that they agree.
+  A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag when the owner says so.
+- Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. The measured files are the ones
+  `windows/Tests/Tests.csproj` compiles and the Mac coverage step in `.github/workflows/build.yml` lists; each side fails below
+  98 % of their lines together. Don't move logic out of them to raise the number.
 - Both updaters trust the GitHub release: they check the files against its `version.txt`, fetched over HTTPS. There is no
   signature of our own: the owner decided (2026-12-22) that an offline signing step per release isn't worth it, so don't add one
   unasked, and keep the hash check.
-- Raise `Level` in `setup/ScrollDriver.cs` when the driver setup or the repair changes. Otherwise updates keep the old copy.
+- Raise `Level` in `windows/Setup/ScrollDriver.cs` when the driver setup or the repair changes. Otherwise updates keep the old copy.
 
 ## Code conventions
-Code is written for reading. Swift code is checked by SwiftLint (`.swiftlint.yml`, run by `tests/run.sh` and CI); the C# and the
-scripts have no linter here, so these rules are read for.
+Code is written for reading. Swift code is checked by SwiftLint (`.swiftlint.yml`, run by CI); the C# has no linter here, so these
+rules are read for.
 - **Names** say what a thing is: `device`, `address`, `pendingAccent`, never `d`, `a`, `k`. Single letters only for a loop index
   or `x`/`y`; abbreviations only where everyone reads them (`id`, `ip`, `ms`, `hmac`, `vk` for a Windows virtual-key code).
   A closure or delegate longer than a short one-liner names its parameters, never `$0`.
@@ -32,20 +34,32 @@ scripts have no linter here, so these rules are read for.
   expression into a named local before using it; declare a local where it is used.
 - **Blank-line paragraphs**: a blank line before the value a function returns or its final call, around every multi-line
   block (`if`, loop, `switch`, `try`, closure) when code follows in the same scope, and between members. Tests read arrange,
-  act, assert, with one check per line.
+  act, assert, with one assertion per line; a test's name says what behaviour it checks.
 - **Size**: a function does one thing and fits on a screen (~30 lines); a longer one is split into named steps.
 - A `//` comment goes above a line or at its end, never between two statements: it would swallow the second.
 
 ## Layout
-- `src/`: Windows tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `MouseLogic.cs` and `RepairWatch.cs` make no
-  Windows calls, and neither do `Pairing.cs` and `Switcher.cs`. `Native.cs` sets HDR brightness with an undocumented DisplayConfigSetDeviceInfo type.
-- `setup/`: the installer. It starts itself again with admin rights for the scroll driver, and the scheduled task runs its copy
-  in Program Files as SYSTEM.
-- `mac/`: the menu bar app (Swift). `Bridge.swift` has the switching logic and knows Bluetooth only through `Radio`.
+One folder per computer, each with its app, installer and tests; `shared/` holds what both use (the icons).
+- `windows/`: a .NET solution (`MagicBridge.slnx`). Build output goes to `windows/artifacts/`.
+  - `App/`: the tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `MouseLogic.cs`, `RepairWatch.cs`,
+    `Pairing.cs` and `Switcher.cs` make no Windows calls. `Native.cs` sets HDR brightness with an undocumented
+    DisplayConfigSetDeviceInfo type.
+  - `Setup/`: the installer, which carries the app's exe. It starts itself again with admin rights for the scroll driver, and
+    the scheduled task runs its copy in Program Files as SYSTEM.
+  - `Tests/`: xUnit on modern .NET, compiling the app's logic files directly; `ProtectedData.cs` stands in for Windows'
+    DPAPI there. `MacServer.cs` builds and starts the Mac test server for `LinkTests` and `SwitcherTests`.
+  - `install-test.ps1`: CI's install, update and removal on a real Windows.
+- `mac/`: a Swift package plus an Xcode project generated by XcodeGen from `project.yml` (git keeps only `project.yml`).
+  - `Sources/MagicBridgeCore/`: the logic. `Bridge.swift` has the switching and knows Bluetooth only through `Radio`.
+  - `App/`: the menu bar app's windows and menu; the Xcode project compiles it with the logic as one app.
+  - `Sources/TestServer/`: the Mac's connection and switching code with pretend Bluetooth, for the Windows tests.
+  - `Tests/`: Swift Testing; `MainQueueTests` use XCTest, because Swift Testing runs a main-actor test inside a main-queue
+    block, where the main queue can deliver nothing else.
+- `tools/hardware-check.py`: checks a diagnosis report after a switch on the real hardware.
 
 ## Connection
-The PC opens TCP connections to the Mac, each for one command. Messages have a 4-byte length in front. `src/Link.cs` and
-`mac/Link.swift` must stay in step.
+The PC opens TCP connections to the Mac, each for one command. Messages have a 4-byte length in front. `windows/App/Link.cs` and
+`mac/Sources/MagicBridgeCore/Link.swift` must stay in step.
 - **Pairing** (only while the Mac's Settings window is open): the PC sends an RSA key and the hash of a random number; the Mac
   answers with its own random number and the new key, encrypted for that RSA key; then the PC reveals its number. Both show a
   code made from everything sent. The hash comes first, so that nobody in between can search for a matching code.
@@ -56,7 +70,7 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 
 ## Lessons learned (don't repeat)
 - macOS: a Bluetooth permission covers only the app itself, not tools it starts. It is tied to the code signature, so
-  `mac/build.sh` signs with a fixed designated requirement; without it every build has to be allowed again.
+  `mac/project.yml` signs with a fixed designated requirement; without it every build has to be allowed again.
 - Shortcuts.app keyboard shortcuts didn't catch F16 (Terminal printed "~"); the Carbon hotkey works.
 - A Magic Device keeps only its newest pairing. Unpair the stale pairing before pairing again.
 - PC: pair with general bonding (`BluetoothAuthenticateDeviceEx` requirement 4). With 0 (no bonding) the device works until its
@@ -68,7 +82,7 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   entry of a mouse that left. On real hardware (2026-12-21) the mouse stopped connecting after switches where the filter was
   in place at pairing, and stayed dead, also without the filter, until it was removed in Windows' Bluetooth settings and
   the PC restarted. With a clean entry the repair (filter, then restart) brought it back in 1.5 s without a click.
-  `tests/windows-install.ps1` checks the absent case; the present case needs the hardware check.
+  `windows/install-test.ps1` checks the absent case; the present case needs the hardware check.
 - PC: swipe scrolling needs a kernel filter driver; a normal app can't do it. The Magic Mouse is one HID collection of usage
   page 1 / usage 2 (mouse), which Windows' mouse driver holds exclusively (opening it fails with access denied), and its
   touch data travels in those reports (tested on the real mouse, 2026-12-21). A driver of our own needs paid signing, so
@@ -82,9 +96,11 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   again ("Open Anyway") for each changed build.
 
 ## Build and test
-- `setup/build.sh`, `mac/build.sh`, `tests/run.sh`. Run the tests after every change to the connection or the switching.
-- Mono can't run the Windows interface or its system calls: say so when only the build was checked.
+- The commands are in the README ("Build"); CI runs them in `.github/workflows/build.yml`. Run `swift test` and `dotnet test`
+  after every change to the connection or the switching.
+- The Windows tests run on a Mac, but only the logic: the Windows interface and its system calls are built, not run. Say so
+  when only the build was checked; the CI install test on a real Windows covers part of the rest.
 - Changes to switching, pairing or the scroll repair also need the hardware check before a release: the owner switches, copies
-  the diagnosis report on the Mac, and `pbpaste | python3 -I tests/hardware-check.py pc` (or `mac`) must pass.
+  the diagnosis report on the Mac, and `pbpaste | python3 -I tools/hardware-check.py pc` (or `mac`) must pass.
 - Logs: PC `%APPDATA%\MagicBridge\switch.log` and `%ProgramData%\MagicBridge\driver.log`; Mac
   `~/Library/Application Support/MagicBridge/log.txt`.

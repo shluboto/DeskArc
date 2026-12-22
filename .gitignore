@@ -1,3 +1,8 @@
 .DS_Store
 CLAUDE.local.md
 dist/
+.build/
+.swiftpm/
+mac/MagicBridge.xcodeproj/
+mac/build/
+windows/artifacts/

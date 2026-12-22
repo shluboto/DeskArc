@@ -14,9 +14,51 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: brew install mono swiftlint
-      - run: tests/run.sh
-      - run: ./release.sh
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - run: brew install swiftlint xcodegen
+      - run: swiftlint lint --strict
+      - name: Mac tests
+        run: swift test --package-path mac --enable-code-coverage
+      - name: Windows tests, also against the Mac test server (at least 98 % of the lines)
+        run: dotnet test --project windows/Tests
+      - name: Mac coverage of both test runs together (at least 98 % of the lines)
+        working-directory: mac
+        run: |
+          bin=$(swift build --show-bin-path --enable-code-coverage)
+          xcrun llvm-profdata merge -o "$bin/codecov/all.profdata" "$bin"/codecov/*.profraw
+          xcrun llvm-cov export -summary-only -instr-profile "$bin/codecov/all.profdata" \
+            "$bin/MagicBridgeCoreTests.xctest/Contents/MacOS/MagicBridgeCoreTests" \
+            -object "$bin/TestServer" \
+            Sources/MagicBridgeCore/{Bridge,Link,Model,KeyBridge,Update,Hotkey}.swift \
+            | jq -e '.data[0].totals.lines.percent | (., . >= 98)'
+      - name: Windows installer
+        run: dotnet build windows/Setup -c Release
+      - name: Mac app
+        working-directory: mac
+        run: |
+          xcodegen
+          xcodebuild -project MagicBridge.xcodeproj -scheme MagicBridge \
+            -configuration Release -derivedDataPath build \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build
+      # The .aar is what the Mac app's updater installs; version.txt is what both apps read
+      # to find an update and check its files.
+      - name: Release files
+        run: |
+          mkdir -p dist/dmg
+          cp windows/artifacts/bin/Setup/release/MagicBridge-Setup.exe dist/
+          ditto mac/build/Build/Products/Release/MagicBridge.app dist/dmg/MagicBridge.app
+          aa archive -d dist/dmg -o dist/MagicBridge.aar
+          ln -s /Applications dist/dmg/Applications
+          hdiutil create -volname MagicBridge -srcfolder dist/dmg -fs HFS+ -format UDZO \
+            dist/MagicBridge.dmg
+          rm -rf dist/dmg
+          version=$(plutil -extract CFBundleShortVersionString raw mac/App/Info.plist)
+          cd dist
+          echo "$version" > version.txt
+          shasum -a 256 MagicBridge-Setup.exe MagicBridge.dmg MagicBridge.aar >> version.txt
+          cat version.txt
       - uses: actions/upload-artifact@v7
         with:
           name: installers
@@ -31,7 +73,7 @@ jobs:
         with:
           name: installers
           path: dist
-      - run: ./tests/windows-install.ps1
+      - run: ./windows/install-test.ps1
         shell: powershell
       - uses: actions/upload-artifact@v7
         if: always()

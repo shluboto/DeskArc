@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tray app. .NET Framework 4.5 and C# 5, which every Windows 11 runs as it comes. -->
+  <PropertyGroup>
+    <TargetFramework>net45</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>MagicBridge</AssemblyName>
+    <RootNamespace>MagicBridge</RootNamespace>
+    <LangVersion>5</LangVersion>
+    <ApplicationIcon>../../shared/MagicBridge.ico</ApplicationIcon>
+    <!-- The version attributes are in App.cs, where release checks find them. -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.Security" />
+  </ItemGroup>
+</Project>

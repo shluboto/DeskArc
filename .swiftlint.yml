@@ -1,6 +1,10 @@
 included:
   - mac
-  - tests/mac
+  - shared
+excluded:
+  - mac/.build
+  - mac/build
+  - mac/MagicBridge.xcodeproj
 
 line_length:
   warning: 95

@@ -16,7 +16,7 @@ Look for its icon, two screens joined by an arc: near the clock on Windows, in t
 **Tested with** a Magic Keyboard with Numeric Keypad and a Magic Mouse 2 (both Lightning) and a German layout. Other Apple
 keyboards and mice should work; reports are collected in [issue #6](https://github.com/shluboto/MagicBridge/issues/6).
 
-The full list of keys and settings is in [Help.txt](setup/Help.txt), which Settings on the PC also opens.
+The full list of keys and settings is in [Help.txt](windows/Setup/Help.txt), which Settings on the PC also opens.
 
 ## Status
 
@@ -41,16 +41,18 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
 
 ## Build
 
-Both installers are built on a Mac and end up in `dist/`:
+Both apps are built and tested on a Mac with Xcode, the [.NET SDK](https://dotnet.microsoft.com/download) and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install --cask dotnet-sdk` and `brew install xcodegen`):
 
 ```sh
-brew install mono     # C# compiler for the Windows part
-setup/build.sh        # dist/MagicBridge-Setup.exe
-mac/build.sh          # dist/MagicBridge.dmg
+swift test --package-path mac          # the Mac app's logic
+dotnet test --project windows/Tests    # the PC app's logic, also against the Mac's code
+dotnet build windows/Setup -c Release  # windows/artifacts/bin/Setup/release/MagicBridge-Setup.exe
+cd mac && xcodegen && open MagicBridge.xcodeproj   # the Mac app in Xcode
 ```
 
-`tests/run.sh` tests the logic of both apps, also against each other, and shows how many lines the tests reach. It needs no real
-devices. GitHub runs it for every change, then installs, updates and removes the app on a real Windows.
+The tests need no real devices. GitHub runs them for every change, checks how many lines they reach, builds both installers,
+then installs, updates and removes the app on a real Windows: see [build.yml](.github/workflows/build.yml).
 
 ## Install
 
@@ -82,9 +84,12 @@ Power Management and untick "Allow the computer to turn off this device to save 
 
 | Part | Where |
 | --- | --- |
-| Windows tray app: keys, scrolling, brightness, pairing | [src/](src/) |
-| Windows installer and scroll driver setup | [setup/](setup/) |
-| Mac app | [mac/](mac/) |
+| Windows tray app: keys, scrolling, brightness, pairing | [windows/App/](windows/App/) |
+| Windows installer and scroll driver setup | [windows/Setup/](windows/Setup/) |
+| Windows tests | [windows/Tests/](windows/Tests/) |
+| Mac app | [mac/App/](mac/App/), its logic in [mac/Sources/MagicBridgeCore/](mac/Sources/MagicBridgeCore/) |
+| Mac tests | [mac/Tests/](mac/Tests/) |
+| Icons | [shared/](shared/) |
 
 The PC keeps an encrypted connection to the Mac open, so no port is opened on the PC. The computer that has the devices unpairs
 them and the other one pairs them. If that fails, the first one takes them back.

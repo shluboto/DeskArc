@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- MagicBridge-Setup.exe: the installer, which carries the app and the help text. -->
+  <PropertyGroup>
+    <TargetFramework>net45</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>MagicBridge-Setup</AssemblyName>
+    <RootNamespace>MagicBridge</RootNamespace>
+    <LangVersion>5</LangVersion>
+    <ApplicationIcon>../../shared/MagicBridge.ico</ApplicationIcon>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../App/ScrollTask.cs" Link="ScrollTask.cs" />
+    <EmbeddedResource Include="Help.txt" LogicalName="Help.txt" />
+    <ProjectReference Include="../App/App.csproj" ReferenceOutputAssembly="false" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Management" />
+  </ItemGroup>
+  <!-- The app's exe goes inside the installer, which copies it to Program Files. -->
+  <Target Name="EmbedApp" BeforeTargets="PrepareForBuild">
+    <MSBuild Projects="../App/App.csproj" Targets="Build">
+      <Output TaskParameter="TargetOutputs" ItemName="AppExe" />
+    </MSBuild>
+    <ItemGroup>
+      <EmbeddedResource Include="@(AppExe)" LogicalName="MagicBridge.exe" />
+    </ItemGroup>
+  </Target>
+</Project>

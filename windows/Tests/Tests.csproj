@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The app's logic, compiled from its own files on modern .NET, so dotnet test also runs
+       on a Mac. The files make no Windows calls; the rest of the app isn't tested here. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <!-- The app's logic is compiled into this assembly, so coverage counts its namespace. -->
+    <Measure>--coverlet --coverlet-include-test-assembly</Measure>
+    <MeasureWhat>--coverlet-include "[Tests]MagicBridge.*"</MeasureWhat>
+    <Limit>--coverlet-threshold 98 --coverlet-threshold-stat Total</Limit>
+    <Coverage>$(Measure) $(MeasureWhat) $(Limit)</Coverage>
+    <TestingPlatformCommandLineArguments>$(Coverage)</TestingPlatformCommandLineArguments>
+    <!-- The app targets .NET Framework 4.5, where these crypto and web classes are fine. -->
+    <NoWarn>$(NoWarn);SYSLIB0014;SYSLIB0021;SYSLIB0023;SYSLIB0064</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../App/Engine.cs" Link="App/Engine.cs" />
+    <Compile Include="../App/MouseLogic.cs" Link="App/MouseLogic.cs" />
+    <Compile Include="../App/RepairWatch.cs" Link="App/RepairWatch.cs" />
+    <Compile Include="../App/Config.cs" Link="App/Config.cs" />
+    <Compile Include="../App/Pairing.cs" Link="App/Pairing.cs" />
+    <Compile Include="../App/Update.cs" Link="App/Update.cs" />
+    <Compile Include="../App/Link.cs" Link="App/Link.cs" />
+    <Compile Include="../App/Switcher.cs" Link="App/Switcher.cs" />
+    <Compile Include="../App/Hotkey.cs" Link="App/Hotkey.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="coverlet.MTP" Version="10.1.1" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>
