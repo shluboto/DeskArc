@@ -91,6 +91,7 @@ public class SwitcherTests : IClassFixture<MacServer>
 
     public SwitcherTests(MacServer server)
     {
+        Config.Dir = TestFolder.Make();
         dir = server.Folder;
         serverLog = server.Log;
         Link.Port = server.Port;
