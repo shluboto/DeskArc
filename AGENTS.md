@@ -13,6 +13,9 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
 - The version is in `src/App.cs`, `src/Switcher.cs`, `setup/Setup.cs` (twice), `mac/Bridge.swift` and `mac/Info.plist`;
   `release.sh` checks that they agree. A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag
   when the owner says so.
+- Write for reading: one statement per line, lines up to 95 characters (P/Invoke declarations and literals that can't be split
+  are the exception), blank lines between paragraphs, one check per line in tests. A `//` comment goes at the end of a line or
+  above it, never between two statements: it would swallow the second one.
 - Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. `tests/run.sh` lists the measured
   files and fails below its limits (per file and together). Don't move logic out of them to raise the number.
 - Both updaters trust the GitHub release: they check the files against its `version.txt`, fetched over HTTPS. There is no

@@ -19,8 +19,12 @@ namespace MagicBridge
             {
                 foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
-                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-                    foreach (UnicastIPAddressInformation u in ni.GetIPProperties().UnicastAddresses)
+                    if (ni.OperationalStatus != OperationalStatus.Up
+                        || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                        continue;
+                    UnicastIPAddressInformationCollection addresses =
+                        ni.GetIPProperties().UnicastAddresses;
+                    foreach (UnicastIPAddressInformation u in addresses)
                     {
                         if (u.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                         byte[] b = u.Address.GetAddressBytes();
@@ -28,15 +32,27 @@ namespace MagicBridge
                         for (int i = 1; i < 255; i++)
                         {
                             if (i == b[3]) continue;
-                            IPAddress ip = new IPAddress(new byte[] { b[0], b[1], b[2], (byte)i });
-                            Socket s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+                            IPAddress ip =
+                                new IPAddress(new byte[] { b[0], b[1], b[2], (byte)i });
+                            Socket s = new Socket(
+                                AddressFamily.InterNetwork,
+                                SocketType.Stream,
+                                ProtocolType.Tcp);
                             socks.Add(s);
                             try
                             {
-                                s.BeginConnect(new IPEndPoint(ip, Link.Port), delegate(IAsyncResult ar)
-                                {
-                                    try { ((Socket)ar.AsyncState).EndConnect(ar); lock (open) open.Add(ip.ToString()); } catch (Exception) { }
-                                }, s);
+                                s.BeginConnect(
+                                    new IPEndPoint(ip, Link.Port),
+                                    delegate(IAsyncResult ar)
+                                    {
+                                        try
+                                        {
+                                            ((Socket)ar.AsyncState).EndConnect(ar);
+                                            lock (open) open.Add(ip.ToString());
+                                        }
+                                        catch (Exception) { }
+                                    },
+                                    s);
                             }
                             catch (Exception) { }
                         }
@@ -44,7 +60,17 @@ namespace MagicBridge
                 }
                 Thread.Sleep(1500);
             }
-            finally { foreach (Socket s in socks) try { s.Close(); } catch (Exception) { } }
+            finally
+            {
+                foreach (Socket s in socks)
+                {
+                    try
+                    {
+                        s.Close();
+                    }
+                    catch (Exception) { }
+                }
+            }
             lock (open) return open.ToArray();
         }
     }

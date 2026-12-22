@@ -1,4 +1,5 @@
-# Every push: test, build both installers and try the Windows one on a real Windows. A tag such as v2.2.0 also publishes the release.
+# Every push: test, build both installers and try the Windows one on a real Windows. A tag
+# such as v2.2.0 also publishes the release.
 name: Build
 on:
   push:
@@ -50,6 +51,7 @@ jobs:
           path: dist
       - run: |
           test "v$(head -1 dist/version.txt)" = "$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "MagicBridge ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "MagicBridge ${GITHUB_REF_NAME#v}" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

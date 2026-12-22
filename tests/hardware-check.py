@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Acceptance check on real devices: reads a diagnosis report taken after a switch and says whether it worked.
+"""Acceptance check on real devices: reads a diagnosis report taken after a switch and says
+whether it worked.
 
     pbpaste | python3 -I tests/hardware-check.py pc     after moving keyboard and mouse to the PC
     pbpaste | python3 -I tests/hardware-check.py mac    after moving them to the Mac
@@ -41,12 +42,21 @@ def check_pc(mac, pc):
     for address, connected in devices:
         results.append((address + " is connected to the PC", connected == "True"))
     filters = re.findall(r"^  mouse \S+: filter (\w+)", pc, re.M)
-    results.append(("a mouse with the scroll filter", bool(filters) and all(f == "set" for f in filters)))
+    results.append((
+        "a mouse with the scroll filter",
+        bool(filters) and all(f == "set" for f in filters),
+    ))
     switch = after_last(section(pc, "--- PC switch.log").splitlines(), "drop old pairing")
     results.append(("a switch to the PC is in the log", bool(switch)))
-    results.append(("every device paired", bool(switch) and not any(re.search(r"pair \w+: result [1-9]", l) for l in switch)))
+    results.append((
+        "every device paired",
+        bool(switch) and not any(re.search(r"pair \w+: result [1-9]", l) for l in switch),
+    ))
     results.append(("the PC confirmed it", any("ok -> " in l for l in switch)))
-    results.append(("the mouse came back after the scroll repair", not any("mouse not back" in l for l in switch)))
+    results.append((
+        "the mouse came back after the scroll repair",
+        not any("mouse not back" in l for l in switch),
+    ))
     return results
 
 
@@ -56,7 +66,11 @@ def check_mac(mac, pc):
     results.append(("the Mac lists its devices", bool(devices)))
     for address, connected in devices:
         results.append((address + " is connected to the Mac", connected == "true"))
-    grabs = re.findall(r"^\S+ \S+ grab (" + ADDRESS + r"): pair (-?\d+)", section(mac, "--- Mac log", "\n====="), re.M)
+    grabs = re.findall(
+        r"^\S+ \S+ grab (" + ADDRESS + r"): pair (-?\d+)",
+        section(mac, "--- Mac log", "\n====="),
+        re.M,
+    )
     last = {}
     for address, result in grabs:
         last[address] = result
