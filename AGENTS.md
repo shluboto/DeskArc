@@ -43,7 +43,7 @@ rules are read for.
 ## Layout
 One folder per computer, each with its app, installer and tests; `shared/` holds what both use (the icons).
 - `windows/`: a .NET solution (`MagicBridge.slnx`). Build output goes to `windows/artifacts/`.
-  - `App/`: the tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `MouseLogic.cs`, `MouseQueue.cs`,
+  - `App/`: the tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `OptionLayer.cs`, `MouseLogic.cs`, `MouseQueue.cs`,
     `RepairWatch.cs`, `Pairing.cs` and `Switcher.cs` make no Windows calls. `MouseHook.cs` runs on a thread of its own.
     `Native.cs` sets HDR brightness with an undocumented DisplayConfigSetDeviceInfo type. `Theme.cs` gives every window its
     size, colours and fonts, also in the installer: use `Theme.Px`, `Theme.Font` and its colours, never fixed ones.
@@ -60,6 +60,8 @@ One folder per computer, each with its app, installer and tests; `shared/` holds
   - `Sources/TestServer/`: the Mac's connection and switching code with pretend Bluetooth, for the Windows tests.
   - `Tests/`: Swift Testing; `MainQueueTests` use XCTest, because Swift Testing runs a main-actor test inside a main-queue
     block, where the main queue can deliver nothing else.
+- `tools/option-layers.swift`: writes `windows/App/OptionLayers.cs`, the characters Option types, from macOS' own keyboard
+  layouts. To add a layout, add its keys there; never type the characters by hand (the UK ones were wrong that way).
 - `tools/hardware-check.py`: checks a diagnosis report after a switch on the real hardware.
 
 ## Connection

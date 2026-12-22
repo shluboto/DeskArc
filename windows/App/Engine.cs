@@ -15,6 +15,7 @@ namespace MagicBridge
             Mute = 0xAD, VolDown = 0xAE, VolUp = 0xAF, Next = 0xB0, Prev = 0xB1, Play = 0xB3,
             Minus = 0xBD, Period = 0xBE, Oem1 = 0xBA, OemPlus = 0xBB, Comma = 0xBC,
             Oem2 = 0xBF, Oem3 = 0xC0, Oem7 = 0xDE, Oem5 = 0xDC, Oem102 = 0xE2,
+            Oem8 = 0xDF, // on UK, Swiss and French layouts
             // Oem4/Oem6: [ and ] on a US layout
             Oem4 = 0xDB, Oem6 = 0xDD,
             // unassigned key: stops a lone Alt/Win from opening a menu
@@ -100,7 +101,8 @@ namespace MagicBridge
         bool ctrlTab; // Windows sees Ctrl instead of its own key until control is up
         List<Out> output;
         int scan; // of the key being handled
-        char pendingAccent; // waits for the next key (US and UK: Option+E, I, N, U, `)
+        // a combining accent that waits for the next key, such as Option+N for ~
+        char pendingAccent;
 
         public bool FnHeld { get { return fnHeld; } }
 
@@ -489,7 +491,7 @@ namespace MagicBridge
             char accent = pendingAccent;
             pendingAccent = '\0';
             char joined = key == VK.Space
-                ? accent
+                ? Alone(accent)
                 : Accented(accent, key, Shift() || CapsLock);
             if (joined != '\0')
             {
@@ -497,7 +499,7 @@ namespace MagicBridge
                 return true;
             }
 
-            Chord(accent);
+            Chord(Alone(accent));
 
             return false;
         }
@@ -577,21 +579,19 @@ namespace MagicBridge
         bool OptionCharacter(int key)
         {
             bool shift = Shift();
-            char accent = Layout == Layout.US || Layout == Layout.UK
-                ? DeadKey(key, shift)
-                : '\0';
-            if (accent != '\0')
+            OptionLayer layer = Layout == Layout.US ? OptionLayers.US
+                : Layout == Layout.UK ? OptionLayers.UK
+                : Layout == Layout.SwissGerman ? OptionLayers.SwissGerman
+                : Layout == Layout.French ? OptionLayers.French
+                : null;
+            char character = layer == null ? GermanChar(key, shift) : layer.Of(key, shift);
+            if (OptionLayer.IsAccent(character))
             {
-                pendingAccent = accent;
+                pendingAccent = character;
                 Tap(VK.Mask); // Mask: releasing Option then opens no menu
                 return true;
             }
 
-            char character = Layout == Layout.German ? GermanChar(key, shift)
-                : Layout == Layout.UK ? UkChar(key, shift)
-                : Layout == Layout.US ? UsChar(key, shift)
-                : Layout == Layout.SwissGerman ? SwissChar(key, shift)
-                : FrenchChar(key, shift);
             if (character == '\0') return false;
 
             bool isLowerLetter = character >= '\u00E0'
@@ -914,17 +914,16 @@ namespace MagicBridge
             return false;
         }
 
-        // The accents of a US or UK Mac: Option+E ´, I ˆ, N ˜, U ¨, ` `.
-        static char DeadKey(int key, bool shift)
+        // The accent on its own. A US Mac has other signs for ^ and ~.
+        char Alone(char accent)
         {
-            if (shift) return '\0';
+            bool isUs = Layout == Layout.US;
 
-            return key == 'E' ? '\u00B4'
-                : key == 'I' ? '\u02C6'
-                : key == 'N' ? '\u02DC'
-                : key == 'U' ? '\u00A8'
-                : key == VK.Oem3 ? '`'
-                : '\0';
+            return accent == '\u0301' ? '\u00B4'
+                : accent == '\u0302' ? (isUs ? '\u02C6' : '^')
+                : accent == '\u0303' ? (isUs ? '\u02DC' : '~')
+                : accent == '\u0308' ? '\u00A8'
+                : '`';
         }
 
         static char Accented(char accent, int key, bool shift)
@@ -932,107 +931,16 @@ namespace MagicBridge
             int index = "AEIOUYN".IndexOf((char)key);
             if (index < 0) return '\0';
 
-            string row = accent == '\u00B4' ? "\u00E1\u00E9\u00ED\u00F3\u00FA\u00FD\0"
-                : accent == '\u02C6' ? "\u00E2\u00EA\u00EE\u00F4\u00FB\0\0"
-                : accent == '\u02DC' ? "\u00E3\0\0\u00F5\0\0\u00F1"
-                : accent == '\u00A8' ? "\u00E4\u00EB\u00EF\u00F6\u00FC\u00FF\0"
+            string row = accent == '\u0301' ? "\u00E1\u00E9\u00ED\u00F3\u00FA\u00FD\0"
+                : accent == '\u0302' ? "\u00E2\u00EA\u00EE\u00F4\u00FB\0\0"
+                : accent == '\u0303' ? "\u00E3\0\0\u00F5\0\0\u00F1"
+                : accent == '\u0308' ? "\u00E4\u00EB\u00EF\u00F6\u00FC\u00FF\0"
                 : "\u00E0\u00E8\u00EC\u00F2\u00F9\0\0";
             char character = row[index];
 
             return character == '\0' ? character
                 : shift ? char.ToUpperInvariant(character)
                 : character;
-        }
-
-        // A US Mac's Option layer; Shift+Option where it differs. The Apple logo
-        // (Shift+Option+K) has no character outside Apple's fonts.
-        const string UsKeys = "ABCDFGHJKLMOPQRSTVWXYZ1234567890",
-            UsPlain = "\u00E5\u222B\u00E7\u2202\u0192\u00A9\u02D9\u2206\u02DA\u00AC\u00B5"
-                + "\u00F8\u03C0\u0153\u00AE\u00DF\u2020\u221A\u2211\u2248\u00A5\u03A9"
-                + "\u00A1\u2122\u00A3\u00A2\u221E\u00A7\u00B6\u2022\u00AA\u00BA",
-            UsShift = "\u00C5\u0131\u00C7\u00CE\u00CF\u02DD\u00D3\u00D4\0\u00D2\u00C2"
-                + "\u00D8\u220F\u0152\u2030\u00CD\u02C7\u25CA\u201E\u02DB\u00C1\u00B8"
-                + "\u2044\u20AC\u2039\u203A\uFB01\uFB02\u2021\u00B0\u00B7\u201A";
-
-        static readonly int[] UsOem =
-        {
-            VK.Minus, VK.OemPlus, VK.Oem4, VK.Oem6, VK.Oem5,
-            VK.Oem1, VK.Oem7, VK.Comma, VK.Period, VK.Oem2
-        };
-
-        const string UsOemPlain =
-                "\u2013\u2260\u201C\u2018\u00AB\u2026\u00E6\u2264\u2265\u00F7",
-            UsOemShift = "\u2014\u00B1\u201D\u2019\u00BB\u00DA\u00C6\u00AF\u02D8\u00BF";
-
-        static char UsChar(int key, bool shift)
-        {
-            int index = key < 0x80 ? UsKeys.IndexOf((char)key) : -1;
-            if (index >= 0) return (shift ? UsShift : UsPlain)[index];
-
-            index = Array.IndexOf(UsOem, key);
-            if (index >= 0) return (shift ? UsOemShift : UsOemPlain)[index];
-
-            if (shift && key == 'E') return '\u00B4';
-            if (shift && key == 'I') return '\u02C6';
-            if (shift && key == 'N') return '\u02DC';
-            if (shift && key == 'U') return '\u00A8';
-
-            return '\0';
-        }
-
-        // A UK Mac differs from the US one in Option+2 (€) and Option+3 (#).
-        static char UkChar(int key, bool shift)
-        {
-            if (!shift && key == '2') return '\u20AC';
-            if (!shift && key == '3') return '#';
-
-            return UsChar(key, shift);
-        }
-
-        // Swiss German and French: the characters programmers need most, as on a Mac. Not
-        // yet checked on those keyboards.
-        static char SwissChar(int key, bool shift)
-        {
-            if (shift) return key == '7' ? '\\' : '\0';
-
-            switch (key)
-            {
-                case 'G': return '@';
-                case '3': return '#';
-                case '7': return '|';
-                case '5': return '[';
-                case '6': return ']';
-                case '8': return '{';
-                case '9': return '}';
-                case 'N': return '~';
-                case 'E': return '\u20AC';
-                case '0': return '\u2260';
-                default: return '\0';
-            }
-        }
-
-        // On a French layout the key with ( is VK 5 and the key with ) is Oem4.
-        static char FrenchChar(int key, bool shift)
-        {
-            if (shift)
-            {
-                switch (key)
-                {
-                    case '5': return '[';
-                    case VK.Oem4: return ']';
-                    case 'L': return '|';
-                    case VK.Oem2: return '\\';
-                    default: return '\0';
-                }
-            }
-
-            switch (key)
-            {
-                case '5': return '{';
-                case VK.Oem4: return '}';
-                case 'N': return '~';
-                default: return '\0';
-            }
         }
 
         static char GermanChar(int key, bool shift)

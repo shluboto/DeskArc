@@ -287,7 +287,7 @@ public class EngineTests
         T("+LAlt +U -U -LAlt +LShift +O", "-LShift '\u00D6' +LShift", null, Layout.US);
         T("+LAlt +N -N -LAlt +N", "'\u00F1'", null, Layout.US);
         T("+LAlt +E -E -LAlt +Space", "'\u00B4'", null, Layout.US);
-        T("+LAlt +Oem3 -Oem3 -LAlt +A", "'\u00E0'", null, Layout.UK);
+        T("+LAlt +Oem3 -Oem3 -LAlt +A", "'\u00E0'", null, Layout.US);
         T("+LAlt +E -E -LAlt +X", "pass '\u00B4'", null, Layout.US);
         foreach (string pair in new string[] { "I\u00EE", "A\u00E2" })
             T("+LAlt +I -I -LAlt +" + pair[0], "'" + pair[1] + "'", null, Layout.US);
@@ -312,49 +312,96 @@ public class EngineTests
         T("+LShift +LAlt +Space", "pass", null, Layout.US);
     }
 
-    [Fact]
-    public void SwissGermanAndFrenchOptionLayers()
+    // Each entry: a key, what it types with Option and what with Shift and Option.
+    static void OptionTypes(Layout layout, params string[] entries)
     {
-        T("+LAlt +G", "+Mask -Mask -LAlt '@' +LAlt +Mask -Mask", null, Layout.SwissGerman);
-        T("+LShift +LAlt +7",
-            "+Mask -Mask -LShift -LAlt '\\' +LShift +LAlt +Mask -Mask",
-            null,
-            Layout.SwissGerman);
-        T("+LAlt +X", "pass", null, Layout.SwissGerman);
-        T("+LShift +LAlt +X", "pass", null, Layout.SwissGerman);
-        string[] swiss =
+        foreach (string entry in entries)
         {
-            "G@", "3#", "7|", "5[", "6]", "8{", "9}", "N~", "E\u20AC", "0\u2260"
-        };
-        foreach (string pair in swiss)
-        {
-            T("+LAlt +" + pair[0],
-                "+Mask -Mask -LAlt '" + pair[1] + "' +LAlt +Mask -Mask",
+            string[] parts = entry.Split(' ');
+            T("+LAlt +" + parts[0],
+                "+Mask -Mask -LAlt '" + parts[1] + "' +LAlt +Mask -Mask",
                 null,
-                Layout.SwissGerman);
+                layout);
+            T("+LShift +LAlt +" + parts[0],
+                "+Mask -Mask -LShift -LAlt '" + parts[2] + "' +LShift +LAlt +Mask -Mask",
+                null,
+                layout);
         }
+    }
 
-        T("+LAlt +5", "+Mask -Mask -LAlt '{' +LAlt +Mask -Mask", null, Layout.French);
-        T("+LShift +LAlt +Oem4",
-            "+Mask -Mask -LShift -LAlt ']' +LShift +LAlt +Mask -Mask",
+    // Option+key, then the letter it joins.
+    static void AccentJoins(Layout layout, string accentKey, string letter, string joined)
+    {
+        T("+LAlt +" + accentKey, "+Mask -Mask", null, layout);
+        T("+LAlt +" + accentKey + " -" + accentKey + " -LAlt +" + letter,
+            "'" + joined + "'",
             null,
-            Layout.French);
-        T("+LAlt +X", "pass", null, Layout.French);
-        T("+LAlt +Oem4", "+Mask -Mask -LAlt '}' +LAlt +Mask -Mask", null, Layout.French);
-        T("+LAlt +N", "+Mask -Mask -LAlt '~' +LAlt +Mask -Mask", null, Layout.French);
-        T("+LShift +LAlt +5",
-            "+Mask -Mask -LShift -LAlt '[' +LShift +LAlt +Mask -Mask",
-            null,
-            Layout.French);
-        T("+LShift +LAlt +L",
-            "+Mask -Mask -LShift -LAlt '|' +LShift +LAlt +Mask -Mask",
-            null,
-            Layout.French);
-        T("+LShift +LAlt +Oem2",
-            "+Mask -Mask -LShift -LAlt '\\' +LShift +LAlt +Mask -Mask",
-            null,
-            Layout.French);
-        T("+LShift +LAlt +X", "pass", null, Layout.French);
+            layout);
+    }
+
+    [Fact]
+    public void UkOptionLayerDiffersFromTheUsOne()
+    {
+        OptionTypes(
+            Layout.UK,
+            "2 \u20AC \u2122",
+            "3 # \u2039",
+            "R \u00AE \u00C2",
+            "Z \u03A9 \u00DB",
+            "Oem3 \u00E6 \u00C6",
+            "Oem7 \u00AB \u00BB");
+        AccentJoins(Layout.UK, "Oem8", "A", "\u00E0");
+        AccentJoins(Layout.UK, "N", "N", "\u00F1");
+        AccentJoins(Layout.UK, "N", "Space", "~");
+        AccentJoins(Layout.UK, "I", "Space", "^");
+        AccentJoins(Layout.US, "N", "Space", "\u02DC");
+        AccentJoins(Layout.US, "I", "Space", "\u02C6");
+    }
+
+    [Fact]
+    public void SwissGermanOptionLayer()
+    {
+        OptionTypes(
+            Layout.SwissGerman,
+            "G @ \u201A",
+            "2 \u201C \u201D",
+            "3 # \u2039",
+            "5 [ [",
+            "6 ] ]",
+            "7 | \\",
+            "8 { \u00D2",
+            "9 } \u00D4",
+            "0 \u2260 \u00DA",
+            "E \u20AC \u00CB",
+            "Y \u00A5 \u0178",
+            "Oem8 \u00B6 \u2022",
+            "Minus \u2013 \u2014");
+        AccentJoins(Layout.SwissGerman, "N", "N", "\u00F1");
+        AccentJoins(Layout.SwissGerman, "N", "Space", "~");
+        AccentJoins(Layout.SwissGerman, "Oem6", "E", "\u00E9");
+        T("+LAlt +N -N -LAlt +Oem2", "pass '~'", null, Layout.SwissGerman);
+        T("+LShift +LAlt +C", "pass", null, Layout.SwissGerman);
+    }
+
+    [Fact]
+    public void FrenchOptionLayer()
+    {
+        OptionTypes(
+            Layout.French,
+            "5 { [",
+            "Oem4 } ]",
+            "Oem5 @ #",
+            "L \u00AC |",
+            "Oem2 \u00F7 \\",
+            "Oem1 \u20AC \u00A5",
+            "A \u00E6 \u00C6",
+            "Q \u2021 \u03A9",
+            "M \u00B5 \u00D3",
+            "Oem8 \u2260 \u00B1");
+        AccentJoins(Layout.French, "N", "O", "\u00F5");
+        AccentJoins(Layout.French, "N", "Space", "~");
+        T("+LShift +LAlt +1 -1 -LAlt -LShift +E", "'\u00E9'", null, Layout.French);
+        T("+LAlt +1", "pass", null, Layout.French);
     }
 
     [Fact]

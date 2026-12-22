@@ -16,6 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../App/Engine.cs" Link="App/Engine.cs" />
+    <Compile Include="../App/OptionLayer.cs" Link="App/OptionLayer.cs" />
+    <Compile Include="../App/OptionLayers.cs" Link="App/OptionLayers.cs" />
     <Compile Include="../App/MouseLogic.cs" Link="App/MouseLogic.cs" />
     <Compile Include="../App/MouseQueue.cs" Link="App/MouseQueue.cs" />
     <Compile Include="../App/RepairWatch.cs" Link="App/RepairWatch.cs" />

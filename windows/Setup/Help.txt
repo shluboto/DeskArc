@@ -40,8 +40,8 @@ MagicBridge - Apple keyboard and mouse on Windows 11
                           Cmd+I = Properties, Cmd+Up / Cmd+Down = up a folder / open,
                           Shift+Cmd+G = address bar
    Explorer and browsers  Cmd+[ / Cmd+] = back / forward (German layout: Cmd+Ö / Cmd+Ä)
-   Option+key             the characters of a Mac with the same layout (German, US, UK;
-                          Swiss German and French untested). US/UK: Option+E then E = é
+   Option+key             the characters of a Mac with the same layout (German, US, UK,
+                          Swiss German, French). US/UK: Option+E then E = é
 
 2. MOUSE SCROLLING
    Works at once, without a driver: hold the right mouse button and move the mouse up,
