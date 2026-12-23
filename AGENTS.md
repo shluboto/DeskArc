@@ -15,7 +15,8 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
   `mac/Sources/MagicBridgeCore/Bridge.swift` and `mac/App/Info.plist`; `windows/Tests/VersionTests.cs` checks that they agree
   and that `CHANGELOG.md` has a section for it. That section goes on the release page: write it for users, not for developers,
   and each point on one line, because GitHub keeps line breaks there.
-  A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag when the owner says so.
+  A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag when the owner says so, and never
+  a commit whose message has `[skip ci]`, because GitHub then starts no release run.
 - Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. The measured files are the ones
   `windows/Tests/Tests.csproj` compiles and the Mac coverage step in `.github/workflows/build.yml` lists; each side fails below
   98 % of their lines together. Don't move logic out of them to raise the number.
@@ -24,6 +25,8 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
   unasked, and keep the hash check.
 - Each app follows its own platform's design guide, wording included. One exception on purpose: a switch that fails says so in
   a notification, although Apple wants alerts for errors, because an alert would interrupt whoever pressed the switch key.
+  macOS may show the Mac's messages seconds late, or not at all while its display is mirrored. The owner doesn't want a sign of
+  our own on the screen instead (2026-12-23), so don't add one unasked.
 - Raise `Level` in `windows/Setup/ScrollDriver.cs` when the driver setup or the repair changes. Otherwise updates keep the old copy.
 
 ## Code conventions
@@ -53,7 +56,7 @@ One folder per computer, each with its app, installer and tests; `shared/` holds
   - `Setup/`: the installer, which carries the app's exe. It starts itself again with admin rights for the scroll driver, and
     the scheduled task runs its copy in Program Files as SYSTEM.
   - `Tests/`: xUnit on modern .NET, compiling the app's logic files directly; `ProtectedData.cs` stands in for Windows'
-    DPAPI there. `MacServer.cs` builds and starts the Mac test server for `LinkTests` and `SwitcherTests`.
+    DPAPI there. `MacServer.cs` builds and starts the Mac test server for the tests that need it.
   - `install-test.ps1`: CI's install, update and removal on a real Windows. `window-pictures.ps1`: the windows light, dark
     and in high contrast, at 100 % and 150 %, and the keyboard in Settings. Look at the pictures before a release.
   - `app.manifest`: makes both programs system-DPI-aware.
@@ -77,9 +80,8 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   message counter, the IV and the text.
 - **Switch to the PC:** the PC keeps `listen` open. The Mac unpairs its devices and sends `TAKE`; the PC asks for `devices`, pairs
   them and sends `ok` or `fail <addresses>`; the Mac takes back what failed, or everything if no answer comes in time.
-
-- **Order:** the Mac names its devices with keyboards first (`orderedDevices`), and both sides pair in that order. A mouse that
-  rests doesn't answer the PC for up to 25 s (pairing result 258), and used to hold up the keyboard (2026-12-23).
+- **Order:** the Mac names its devices with keyboards first (`orderedDevices`), and both sides pair one after the other in that
+  order. A resting mouse can take 25 s to answer the PC (pairing result 258) and would hold up everything after it.
 - **Headphones** (chosen on the Mac, in a list of their own, because the PC pairs everything in `devices` as an input device):
   after a switch to the PC it asks for `headphones here` (those connected to the Mac) and connects them, which takes them from
   the Mac. After a switch to the Mac it disconnects its own and sends `connect <addresses>`. An older version on either side
@@ -110,7 +112,7 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 - Apple's files never go into this repository, the installer or a link to somebody's copy: the licence forbids passing them on
   (the owner, 2026-12-23). Setup fetches them from Apple; the positions in `ApplePackage.cs` belong to that one download.
 - PC: Windows connects and disconnects Bluetooth audio with KSPROPSETID_BtAudio (documented by Microsoft). Its success only
-  means that the driver tries: AirPods Pro took 8 s to arrive (2026-12-23). A Mac takes them back by itself once they are free.
+  means that the driver tries: AirPods Pro took 2 to 8 s to arrive (2026-12-23). A Mac takes them back by itself once they are free.
 - PC: a closed WinForms dropdown changes its value with every arrow key, letter or wheel notch, and the first one in a window has
   the focus when it opens: that turned F16 into F17 unnoticed. `OnlyFromOpenList` in `SettingsWindow.cs` stops it;
   `window-pictures.ps1` checks it.
@@ -135,5 +137,7 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   when only the build was checked; the CI install test on a real Windows covers part of the rest.
 - Changes to switching, pairing or the scroll repair also need the hardware check before a release: the owner switches, copies
   the diagnosis report on the Mac, and `pbpaste | python3 -I tools/hardware-check.py pc` (or `mac`) must pass.
+- Changes to the installer or the scroll driver's download are tried on a PC without them: uninstall MagicBridge, restart, install.
+  A PC that has Apple's complete driver is neither asked nor downloads anything.
 - Logs: PC `%APPDATA%\MagicBridge\switch.log` and `%ProgramData%\MagicBridge\driver.log`; Mac
   `~/Library/Application Support/MagicBridge/log.txt`.

@@ -12,7 +12,7 @@ Look for its icon, two screens joined by an arc: near the clock on Windows, in t
   Portuguese, Brazilian, Danish, Norwegian, Swedish and Finnish, taken from macOS (reports are welcome in
   [issue #5](https://github.com/shluboto/MagicBridge/issues/5)). In full-screen games F1 to F12 stay normal F-keys.
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
-- **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 15 seconds.
+- **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 10 seconds.
 - **Headphones:** AirPods and other Bluetooth headphones can move along.
 
 **Tested with** a Magic Keyboard with Numeric Keypad and a Magic Mouse 2 (both Lightning) and a German layout. Other Apple
