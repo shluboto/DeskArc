@@ -148,6 +148,7 @@ public class SwitcherTests : IClassFixture<MacServer>
             "to the Mac");
         Idle(switcher);
 
+        radio.did = "";
         Flag("go");
         Soon.Holds(delegate
         {
@@ -158,6 +159,7 @@ public class SwitcherTests : IClassFixture<MacServer>
         int arrived;
         lock (said) arrived = said.Count(message => message.Contains("are on the PC"));
         Assert.True(Said("are on the PC") && arrived == 1, "F16 on the Mac, said once");
+        Assert.EndsWith("pair2 pair1 ", radio.did); // the keyboard before the mouse
         Idle(switcher);
         Assert.True(Keys(switcher), "the keys are let go on the way out");
         Idle(switcher);

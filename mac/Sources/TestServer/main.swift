@@ -51,6 +51,8 @@ final class FakeRadio: Radio {
         address == airPods ? flag("worn") : locked { here.contains(address) }
     }
 
+    func isKeyboard(_ address: String) -> Bool { address.hasPrefix("80") }
+
     func unpair(_ address: String) {
         locked { _ = here.remove(address) }
         print("unpair \(address)")

@@ -76,6 +76,8 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 - **Switch to the PC:** the PC keeps `listen` open. The Mac unpairs its devices and sends `TAKE`; the PC asks for `devices`, pairs
   them and sends `ok` or `fail <addresses>`; the Mac takes back what failed, or everything if no answer comes in time.
 
+- **Order:** the Mac names its devices with keyboards first (`orderedDevices`), and both sides pair in that order. A mouse that
+  rests doesn't answer the PC for up to 25 s (pairing result 258), and used to hold up the keyboard (2026-12-23).
 - **Headphones** (chosen on the Mac, in a list of their own, because the PC pairs everything in `devices` as an input device):
   after a switch to the PC it asks for `headphones here` (those connected to the Mac) and connects them, which takes them from
   the Mac. After a switch to the Mac it disconnects its own and sends `connect <addresses>`. An older version on either side

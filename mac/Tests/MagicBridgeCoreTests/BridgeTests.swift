@@ -59,6 +59,19 @@ struct BridgeTests {
         #expect(answer(bridge, "grab") == ["FAILED 4C-57-00-00-00-01"])
     }
 
+    @Test func aSleepingMouseDoesntHoldUpTheKeyboard() {
+        let (bridge, radio, _) = make("bridge")
+        let keyboard = "80-4a-00-00-00-02 Magic Keyboard"
+        let mouse = "4C-57-00-00-00-01 Magic Mouse"
+        bridge.devices = [mouse, keyboard]
+        radio.here = []
+
+        #expect(answer(bridge, "devices") == ["\(keyboard)\n\(mouse)"])
+        #expect(answer(bridge, "grab") == ["GRABBED"])
+        #expect(radio.here.map(\.0) == ["80-4a-00-00-00-02", "4C-57-00-00-00-01"])
+        #expect(bridge.devices == [keyboard, mouse])
+    }
+
     @Test func aReleaseEndsARunningGrab() {
         let (bridge, radio, _) = make("bridge")
         bridge.devices = ["4C-57-00-00-00-01 Magic Mouse"]

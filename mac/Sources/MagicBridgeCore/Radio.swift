@@ -12,6 +12,7 @@ protocol Radio {
     // the headphones paired with this Mac, connected or not
     func headphones() -> [(address: String, name: String)]
     func connected(_ address: String) -> Bool
+    func isKeyboard(_ address: String) -> Bool
     func unpair(_ address: String)
     func pair(_ address: String) -> Int32
     func connect(_ address: String) -> Int32
@@ -90,6 +91,15 @@ struct MacRadio: Radio {
 
     func connected(_ address: String) -> Bool {
         onMain { IOBluetoothDevice(addressString: address)?.isConnected() ?? false }
+    }
+
+    // macOS remembers this for a while after the device was unpaired.
+    func isKeyboard(_ address: String) -> Bool {
+        onMain {
+            let kind = IOBluetoothDevice(addressString: address)?.deviceClassMinor ?? 0
+
+            return Int(kind) & kBluetoothDeviceClassMinorPeripheral1Keyboard != 0
+        }
     }
 
     func connect(_ address: String) -> Int32 {

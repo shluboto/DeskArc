@@ -94,6 +94,18 @@ final class Bridge {
         set { save(newValue, "devices") }
     }
 
+    // Keyboards first: devices are paired one after the other, and a resting mouse that
+    // doesn't answer would hold up the keyboard whose key was just pressed. Saved, because
+    // macOS may forget what a device is while the PC has it.
+    func orderedDevices() -> [String] {
+        let saved = devices
+        let keyboards = saved.filter { line in radio.isKeyboard(address(line)) }
+        let ordered = keyboards + saved.filter { line in !keyboards.contains(line) }
+        if ordered != saved { devices = ordered }
+
+        return ordered
+    }
+
     func list(_ name: String) -> [String] {
         let file = folder.appendingPathComponent(name)
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
@@ -221,7 +233,7 @@ final class Bridge {
         }
 
         let pairedAddresses = Set(radio.paired().map { device in device.address.lowercased() })
-        let held = devices.filter { line in
+        let held = orderedDevices().filter { line in
             pairedAddresses.contains(address(line).lowercased())
         }
 
@@ -275,7 +287,9 @@ final class Bridge {
         log("to this Mac")
         guard radio.ready else { return say("Not ready: \(status).") }
 
-        let missing = devices.map(address).filter { address in !radio.connected(address) }
+        let missing = orderedDevices()
+            .map(address)
+            .filter { address in !radio.connected(address) }
         guard !missing.isEmpty else {
             return say(devices.isEmpty
                 ? "Choose your keyboard and mouse in Settings first."
@@ -312,12 +326,12 @@ final class Bridge {
         let cut = request.firstIndex(of: "\n") ?? request.endIndex
         let words = request[..<cut].split(separator: " ").map(String.init)
         let named = words.dropFirst().filter(isAddress)
-        let list = named.isEmpty ? devices.map(address) : Array(named)
+        let list = named.isEmpty ? orderedDevices().map(address) : Array(named)
         switch words.first ?? "" {
         case "status":
             _ = send(status)
         case "devices": // during a switch: only what this Mac had
-            let offered = locked { take?.held } ?? devices
+            let offered = locked { take?.held } ?? orderedDevices()
             _ = send(offered.joined(separator: "\n"))
         case "headphones": // "headphones here": only the ones connected to this Mac
             let chosen = words.contains("here") ? headphonesHere : headphones

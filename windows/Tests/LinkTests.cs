@@ -169,8 +169,8 @@ public class LinkTests : IClassFixture<MacServer>
             "both show the same code " + code);
         Assert.True(Run(key, "status") == "READY", "status");
         Assert.True(
-            Run(key, "devices") == Mouse + " Test Mouse\n" + Keyboard + " Test Keyboard",
-            "devices");
+            Run(key, "devices") == Keyboard + " Test Keyboard\n" + Mouse + " Test Mouse",
+            "devices, the keyboard first");
 
         Commands(key);
         Switches(key);

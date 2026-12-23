@@ -23,6 +23,8 @@ final class FakeRadio: Radio {
         worn.contains(address) || here.contains { device in device.0 == address }
     }
 
+    func isKeyboard(_ address: String) -> Bool { address.hasPrefix("80") }
+
     func unpair(_ address: String) { here.removeAll { device in device.0 == address } }
 
     func pair(_ address: String) -> Int32 {
