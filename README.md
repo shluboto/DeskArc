@@ -26,9 +26,12 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
 
 ## Before you install
 
-- **Scroll driver:** setup asks for your copy of Apple's unmodified `applewirelessmouse.sys`, or downloads it from
+- **Scroll driver:** swiping needs Apple's unmodified `applewirelessmouse.sys`. Setup asks for your copy or downloads it from
   [magic-mouse-v3-windows-fix](https://github.com/LesleyMurfin/magic-mouse-v3-windows-fix), checks its SHA256 and installs it
-  with admin rights. The file is not part of this repository.
+  with admin rights. The file is Apple's, and is part neither of this repository nor of the installer.
+- **Apple's licence:** the driver comes from Apple's Boot Camp software, which Apple
+  [licenses](https://support.apple.com/kb/HT3981) for Apple-branded computers only. Decide for yourself whether to install it.
+  If you choose Skip in setup, everything else works, and you scroll by holding the right mouse button and moving the mouse.
 - **Network:** the Mac app listens on port 48216 in your network. Only a PC you have allowed can use it, and the connection is
   encrypted.
 - **Private API:** the Mac part unpairs devices with a private macOS call, which a macOS update could break.
