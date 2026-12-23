@@ -94,6 +94,11 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   page 1 / usage 2 (mouse), which Windows' mouse driver holds exclusively (opening it fails with access denied), and its
   touch data travels in those reports (tested on the real mouse, 2026-12-21). A driver of our own needs paid signing, so
   Apple's driver stays.
+- PC: Apple's complete package (`ApplePackage.cs`) ends the pause after each switch: Windows then sets the filter itself while
+  pairing (tested on a Magic Mouse 2, 2026-12-23). The repair stays for mice the package doesn't name and for a lone driver
+  file. Right after the package's installation the mouse may not respond until a restart.
+- Apple's files never go into this repository, the installer or a link to somebody's copy: the licence forbids passing them on
+  (the owner, 2026-12-23). Setup fetches them from Apple; the positions in `ApplePackage.cs` belong to that one download.
 - An update runs the installed version's updater, so a fix to the updater helps only from the next update. Before a release
   that changes Check for Updates, try it on both computers; a broken updater leaves only installing the new version by hand.
 - Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:

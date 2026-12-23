@@ -18,11 +18,11 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.9.10.0")]
+[assembly: AssemblyVersion("2.9.11.0")]
 
 static class Setup
 {
-    const string Version = "2.9.10";
+    const string Version = "2.9.11";
     const string App = "MagicBridge";
     const string Old = "KeyBridge"; // the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
@@ -101,9 +101,9 @@ static class Setup
     {
         if (command == "/driver")
         {
-            string file = args.Length > 1 ? args[1] : null;
+            string files = args.Length > 1 ? args[1] : null;
 
-            return ScrollDriver.Install(Self, file) ? RestartNeeded : 0;
+            return ScrollDriver.Install(Self, files) ? RestartNeeded : 0;
         }
 
         if (command == "/driver-remove")
@@ -370,30 +370,69 @@ static class Setup
     static int SetUpDriver(string setup, Action<string> say, bool ask)
     {
         if (!ScrollDriver.Fits) return NoDriver;
-        if (ScrollDriver.Current()) return 0;
 
-        string arg = "/driver";
-        string copy = null;
-        if (!ScrollDriver.Present && ask)
+        bool complete = ScrollDriver.Present && ApplePackage.Installed;
+        string files = ask && !complete ? AskForDriver(say) : null;
+        try
+        {
+            // an update doesn't ask again for a driver that was skipped before
+            if (files == null && !ScrollDriver.Present) return ask ? Failed : 0;
+            if (files == null && ScrollDriver.Current()) return 0;
+
+            say("Setting up scrolling: please allow it in the Windows prompt...");
+
+            return Elevated(setup, files == null ? "/driver" : "/driver \"" + files + "\"");
+        }
+        finally
+        {
+            if (files != null) DeleteFolder(files);
+        }
+    }
+
+    // Gets Apple's files as the user chooses. Returns the new folder they are in, or null when
+    // the user skips it.
+    static string AskForDriver(Action<string> say)
+    {
+        while (true)
         {
             say("Waiting for the scroll driver...");
             DriverWindow choice = new DriverWindow(Path.GetDirectoryName(Self));
             choice.ShowDialog();
-            if (choice.Result == DriverWindow.Choice.Skip) arg = null;
-            if (choice.Result == DriverWindow.Choice.File)
+            if (choice.Result == DriverWindow.Choice.Skip) return null;
+
+            // a copy, because with admin rights a network drive may be out of reach
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "MagicBridge-driver-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
             {
-                // with admin rights, a network drive may be out of reach
-                copy = Path.GetTempFileName();
-                File.Copy(choice.Path, copy, true);
-                arg += " \"" + copy + "\"";
+                if (choice.Result == DriverWindow.Choice.File)
+                {
+                    ApplePackage.CopyFrom(choice.Path, folder);
+                }
+                else
+                {
+                    ApplePackage.Download(folder, delegate(int done)
+                    {
+                        say("Downloading from Apple: " + done + " of "
+                            + ApplePackage.Megabytes + " MB");
+                    });
+                }
+
+                return folder;
+            }
+            catch (Exception error)
+            {
+                DeleteFolder(folder);
+                MessageBox.Show(
+                    "Apple's driver couldn't be fetched: " + error.Message
+                        + ".\n\nTry again, choose a copy of your own, or skip it.",
+                    "MagicBridge Setup",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
             }
         }
-
-        if (arg != null) say("Setting up scrolling: please allow it in the Windows prompt...");
-        int code = arg == null ? Failed : Elevated(setup, arg);
-        if (copy != null) File.Delete(copy);
-
-        return code;
     }
 
     // The last page: what is left to do.
@@ -402,7 +441,8 @@ static class Setup
         List<string> steps = new List<string>();
         if (driver == RestartNeeded)
         {
-            steps.Add("Restart the PC once, so that scrolling with the Magic Mouse works.");
+            steps.Add("Restart the PC once, so that scrolling with the Magic Mouse works. "
+                + "The mouse may not respond until then.");
         }
         else if (driver == NoDriver)
         {

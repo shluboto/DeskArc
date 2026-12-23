@@ -4,9 +4,9 @@ MagicBridge - Apple keyboard and mouse on Windows 11
 1. INSTALL
    PC:  open MagicBridge-Setup.exe and click Install. Windows may warn once because the
         program isn't signed: "More info" > "Run anyway".
-        If Windows doesn't have Apple's scroll driver yet, setup asks for the file
-        applewirelessmouse.sys. Choose your copy, or let setup download it. Keep a copy from
-        C:\Windows\System32\drivers for the next time.
+        If Windows doesn't have Apple's scroll driver yet, setup can download it from Apple
+        (95 MB), or you choose your own copy of applewirelessmouse.sys. Apple licenses the
+        driver for Apple computers only. With Skip you scroll with the right mouse button.
    Mac: open MagicBridge.dmg, drag MagicBridge to Applications and open it there. The first
         time macOS refuses it: System Settings > Privacy & Security > "Open Anyway".
    Updates: MagicBridge menu > "Check for updates" on both computers. Your settings stay.
@@ -53,8 +53,9 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    Dragging with the right button isn't available while MagicBridge is on.
 
    Swiping on the mouse works after the setup and one restart. It pauses while the mouse
-   is charging by cable. Each time the mouse comes back from the Mac, MagicBridge sets up
-   scrolling again: the mouse pauses for a few seconds. If it doesn't come back, click it.
+   is charging by cable. Without Apple's complete driver (a USB-C Magic Mouse, or your own
+   copy of only the driver file) the mouse pauses for a few seconds each time it comes back
+   from the Mac. If it doesn't come back, click it.
    Mouse slow to respond after a pause? Device Manager > Bluetooth > your adapter >
    Power Management: untick "Allow the computer to turn off this device to save power".
 

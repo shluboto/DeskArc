@@ -1,15 +1,14 @@
 // MagicBridge Setup - installs, repairs and removes Apple's Magic Mouse scroll driver
 // (applewirelessmouse.sys). Needs admin rights.
-// Apple's unmodified, Microsoft-signed driver comes from
-// github.com/LesleyMurfin/magic-mouse-v3-windows-fix (MIT) at a fixed version and is checked
-// against its SHA256. Boot settings, Fast Startup and Secure Boot are not touched.
+// Apple's unmodified, Microsoft-signed driver comes from Apple or from the user's own copy, see
+// ApplePackage. Mice that Apple's package doesn't name (the USB-C Magic Mouse) only get the
+// driver file, and the repair sets the scroll filter for them. Boot settings, Fast Startup and
+// Secure Boot are not touched.
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
-using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -20,9 +19,6 @@ static class ScrollDriver
     const string Service = "applewirelessmouse";
     const string ServiceKey = "SYSTEM\\CurrentControlSet\\Services\\" + Service;
     const string Enum = "SYSTEM\\CurrentControlSet\\Enum\\";
-    // one literal: windows/install-test.ps1 reads it from here
-    const string Url = "https://raw.githubusercontent.com/LesleyMurfin/magic-mouse-v3-windows-fix/ab7d56a5beabf6d413571df26fef4047697817c8/v1-binary-patch/apple-driver/applewirelessmouse.sys";
-    const string Sha256 = "08F33D7E3ECE2C73950A9706F1C4C9057894EAEAF1C4FB355F261F3C2333378F";
     public const string FileName = "applewirelessmouse.sys";
     static readonly string Target = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.System),
@@ -114,23 +110,9 @@ static class ScrollDriver
             AccessControlType.Allow);
     }
 
-    static string Hash(byte[] data)
-    {
-        using (SHA256 sha = new SHA256Managed())
-            return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
-    }
-
     public static bool IsDriver(string file)
     {
-        try
-        {
-            return new FileInfo(file).Length < 1 << 20
-                && Hash(File.ReadAllBytes(file)) == Sha256;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
+        return ApplePackage.ReadDriver(file) != null;
     }
 
     public static bool Present { get { return File.Exists(Target); } }
@@ -182,9 +164,9 @@ static class ScrollDriver
         }
     }
 
-    // file = a copy of the driver, or null to download it. Returns true when Windows has to be
-    // restarted once.
-    public static bool Install(string setupExe, string file)
+    // files = the folder with the driver file and, if there are any, the package's other files;
+    // null when the driver is there already. Returns true when Windows has to be restarted once.
+    public static bool Install(string setupExe, string files)
     {
         Log("install");
         if (!Fits)
@@ -202,7 +184,7 @@ static class ScrollDriver
 
         if (!File.Exists(Target))
         {
-            PlaceDriverFile(file);
+            PlaceDriverFile(files);
             first = true;
         }
 
@@ -221,27 +203,20 @@ static class ScrollDriver
 
         InstallRepairTask(setupExe);
         RemoveOld();
+        if (files != null && InstallPackage(files)) first = true;
+
         Log(first ? "done, restart needed" : "done");
 
         return first;
     }
 
-    // Copies the given file or downloads the driver, after checking its hash.
-    static void PlaceDriverFile(string file)
+    static void PlaceDriverFile(string files)
     {
-        byte[] driver;
-        if (file != null)
-        {
-            driver = File.ReadAllBytes(file);
-        }
-        else
-        {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            using (WebClient client = new WebClient()) driver = client.DownloadData(Url);
-        }
-
         // checked in memory: nobody can exchange the file between the check and the copy
-        if (Hash(driver) != Sha256)
+        byte[] driver = files == null
+            ? null
+            : ApplePackage.ReadDriver(Path.Combine(files, FileName));
+        if (driver == null)
         {
             throw new Exception(
                 "This is not the expected driver file, so nothing was changed.");
@@ -249,7 +224,27 @@ static class ScrollDriver
 
         RestorePoint();
         File.WriteAllBytes(Target, driver);
-        Log(file != null ? "driver file copied" : "driver file downloaded");
+        Log("driver file copied");
+    }
+
+    // Without the package scrolling works too, by the repair: a failure is only logged.
+    static bool InstallPackage(string files)
+    {
+        try
+        {
+            if (!SafeData()) return false;
+
+            bool installed = ApplePackage.Install(files, Path.Combine(Data, "package"));
+            Log(installed ? "Apple's package installed" : "only the driver file, no package");
+
+            return installed;
+        }
+        catch (Exception error)
+        {
+            Log("Apple's package: " + error.Message);
+
+            return false;
+        }
     }
 
     static void RegisterService()
@@ -327,6 +322,15 @@ static class ScrollDriver
     public static void Remove()
     {
         ScrollTask.Delete(ScrollTask.Name);
+        try
+        {
+            ApplePackage.Remove();
+        }
+        catch (Exception error)
+        {
+            Log("Apple's package wasn't removed: " + error.Message);
+        }
+
         RemoveAllFilters();
         Registry.LocalMachine.DeleteSubKeyTree(ServiceKey, false);
         Registry.LocalMachine.DeleteSubKeyTree(LevelKey, false);

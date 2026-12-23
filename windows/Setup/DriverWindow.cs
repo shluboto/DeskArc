@@ -1,5 +1,5 @@
-// MagicBridge Setup - asks where the scroll driver comes from when Windows doesn't have it
-// yet: a file, or a download.
+// MagicBridge Setup - asks where Apple's driver comes from when Windows doesn't have all of it
+// yet: from Apple, or from a copy.
 using System;
 using System.Drawing;
 using System.IO;
@@ -34,9 +34,13 @@ class DriverWindow : Form
 
         Label message = new Label();
         Theme.Place(message, 20, 16, 460, 112);
-        message.Text = "Scrolling with the Magic Mouse needs Apple's driver, "
-            + "which is not on this PC yet.\n\nDo you have the file " + ScrollDriver.FileName
-            + "? Choose it here. Otherwise setup can download it.";
+        message.Text = (ScrollDriver.Present
+                ? "With Apple's complete driver the Magic Mouse scrolls right after it comes "
+                    + "back from the Mac, without a pause."
+                : "Swiping to scroll needs Apple's driver, which is not on this PC yet.")
+            + "\n\nSetup can download it from Apple (" + ApplePackage.Megabytes + " MB). Apple "
+            + "licenses it for Apple computers only, so decide for yourself. You can also "
+            + "choose your own copy of " + ScrollDriver.FileName + ".";
         Theme.Place(path, 20, 136, 356, 26);
         path.TextChanged += delegate { Look(); };
         Button browse = new Button();
@@ -46,16 +50,23 @@ class DriverWindow : Form
         Theme.Place(state, 20, 170, 460, 40);
 
         use.Text = "Use this file";
-        Theme.Place(use, 140, 222, 112, 32);
+        Theme.Place(use, 130, 222, 104, 32);
         use.Click += delegate { End(Choice.File); };
-        download.Text = "Download";
-        Theme.Place(download, 260, 222, 106, 32);
+        download.Text = "Download from Apple";
+        Theme.Place(download, 242, 222, 150, 32);
         download.Click += delegate { End(Choice.Download); };
         Button skip = new Button();
         skip.Text = "Skip";
-        Theme.Place(skip, 374, 222, 106, 32);
+        Theme.Place(skip, 400, 222, 80, 32);
         skip.Click += delegate { End(Choice.Skip); };
-        Controls.AddRange(new Control[] { message, path, browse, state, use, download, skip });
+        LinkLabel licence = new LinkLabel();
+        licence.Text = "Apple's licence";
+        Theme.Place(licence, 20, 229, 106, 22);
+        licence.LinkClicked += delegate { ShowLicence(); };
+        Controls.AddRange(new Control[]
+        {
+            message, path, browse, state, licence, use, download, skip
+        });
         CancelButton = skip;
 
         FindSavedCopy(near);
@@ -78,6 +89,15 @@ class DriverWindow : Form
             string file = System.IO.Path.Combine(folder, ScrollDriver.FileName);
             if (path.Text == "" && ScrollDriver.IsDriver(file)) path.Text = file;
         }
+    }
+
+    static void ShowLicence()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(ApplePackage.Licence);
+        }
+        catch (Exception) { }
     }
 
     void End(Choice choice)
@@ -105,7 +125,7 @@ class DriverWindow : Form
         AcceptButton = ok ? use : download;
         if (!Theme.Contrast) state.ForeColor = ok ? Color.SeaGreen : Color.Firebrick;
         state.Text = ok
-            ? "This is the right file. Setup copies it to the Windows driver folder."
+            ? "This is the right file."
             : Path == "" ? ""
             : there ? "This is not the driver version MagicBridge needs."
             : "There is no file with this name.";

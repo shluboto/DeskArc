@@ -82,11 +82,13 @@ function As-System($arguments) {
 As-System "add `"HKLM\$mouse`" /v Service /t REG_SZ /d HidBth /f"
 Check 'pretend mouse' (Test-Path "HKLM:\$mouse")
 
-# install with the window; a saved copy of the driver lies next to the setup program
-$source = Get-Content -Raw windows/Setup/ScrollDriver.cs
-$url = [regex]::Match($source, 'Url = "([^"]+)"').Groups[1].Value
-[Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-Invoke-WebRequest -UseBasicParsing $url -OutFile dist/applewirelessmouse.sys
+# Windows' own copy of Apple's driver package
+function Package {
+    $store = "$env:SystemRoot\System32\DriverStore\FileRepository"
+    (Get-ChildItem $store -Directory -Filter 'applewirelessmouse.inf_*').FullName
+}
+
+# install with the window; the driver is downloaded from Apple, which is what Enter chooses
 $installer = Start-Process $setup -PassThru
 Start-Sleep 4
 Picture '1-install'
@@ -97,8 +99,12 @@ Start-Sleep 5
 Picture '2-driver'
 Check 'the driver waits for an answer' (-not (Test-Path $driver))
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Start-Sleep -Milliseconds 600
+Picture '2-downloading'
 Check 'driver set up' (Wait-For { Test-Path $driver })
-Start-Sleep 8
+Check 'Apple''s package is installed' (Wait-For { Package })
+Start-Sleep 10
+Check 'the download is cleaned up' (-not (Test-Path "$env:TEMP\MagicBridge-driver-*"))
 Picture '3-last-page'
 Check 'the app waits for Finish' (-not (Get-Process MagicBridge -ErrorAction SilentlyContinue))
 
@@ -125,8 +131,10 @@ Check 'KeyBridge is gone' $keyBridgeGone
 Check 'its settings are kept' (
     (Get-Content "$env:APPDATA\MagicBridge\settings.ini") -contains 'ReverseScroll=True')
 $driverLog = Get-Content -Raw "$env:ProgramData\MagicBridge\driver.log"
-Check 'the saved copy was used' ($driverLog -match 'driver file copied')
-Check 'the saved copy is still there' (Test-Path dist/applewirelessmouse.sys)
+Check 'the log says so' ($driverLog -match 'Apple''s package installed')
+$copy = New-Item -ItemType Directory -Force "$env:TEMP\own copy"
+Copy-Item "$(Package)\AppleWirelessMouse.*" $copy
+Check 'three files to keep' ((Get-ChildItem $copy).Count -eq 3)
 Check 'driver file' (Test-Path "$env:SystemRoot\System32\drivers\applewirelessmouse.sys")
 $task = Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue
 Check 'repair task runs as SYSTEM' ($task -and $task.Principal.UserId -in 'SYSTEM', 'S-1-5-18')
@@ -182,5 +190,18 @@ Check 'nothing is left' $nothingLeft
 Check 'no repair task' (
     -not (Get-ScheduledTask 'MagicBridge mouse repair' -ErrorAction SilentlyContinue))
 Check 'no filter' (-not (Has-Filter "HKLM:\$mouse"))
+Check 'no package' (-not (Package))
+
+# the driver from a copy of one's own: the whole package, then only the driver file
+$code = Run-Setup "/driver `"$copy`""
+Check "own copy of all files, code $code" ($code -eq 10 -and (Package) -and (Test-Path $driver))
+$code = Run-Setup '/driver-remove'
+Check "removed again, code $code" ($code -eq 0 -and -not (Package) -and -not (Test-Path $driver))
+Remove-Item "$copy\*.inf", "$copy\*.cat"
+$code = Run-Setup "/driver `"$copy`""
+Check "own driver file only, code $code" (
+    $code -eq 10 -and -not (Package) -and (Test-Path $driver))
 Get-Content "$env:ProgramData\MagicBridge\driver.log" -ErrorAction SilentlyContinue
+$code = Run-Setup '/driver-remove'
+Check "nothing left of it, code $code" ($code -eq 0 -and -not (Test-Path $driver))
 if ($script:bad) { throw "$script:bad checks failed" }
