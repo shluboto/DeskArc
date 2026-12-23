@@ -107,6 +107,9 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   (the owner, 2026-12-23). Setup fetches them from Apple; the positions in `ApplePackage.cs` belong to that one download.
 - PC: Windows connects and disconnects Bluetooth audio with KSPROPSETID_BtAudio (documented by Microsoft). Its success only
   means that the driver tries: AirPods Pro took 8 s to arrive (2026-12-23). A Mac takes them back by itself once they are free.
+- PC: a closed WinForms dropdown changes its value with every arrow key, letter or wheel notch, and the first one in a window has
+  the focus when it opens: that turned F16 into F17 unnoticed. `OnlyFromOpenList` in `SettingsWindow.cs` stops it;
+  `window-pictures.ps1` checks it.
 - An update runs the installed version's updater, so a fix to the updater helps only from the next update. Before a release
   that changes Check for Updates, try it on both computers; a broken updater leaves only installing the new version by hand.
 - Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:

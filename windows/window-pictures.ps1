@@ -54,8 +54,34 @@ function New-Settings {
         [Func[bool]]{ $true },
         [Action[bool]]{ param($on) $script:switched = $on },
         'F16',
-        [Func[MagicBridge.Hotkey, string]]{ $null },
+        [Func[MagicBridge.Hotkey, string]]{ param($key) $script:chosen = "$key"; $null },
         [Action[bool]]{ })
+}
+
+function Press($keys) {
+    [System.Windows.Forms.SendKeys]::SendWait($keys)
+    Show-For 200
+}
+
+# Only a choice from the opened list may change the switch key.
+function Try-SwitchKey($settings) {
+    $box = @(All-Controls $settings |
+        Where-Object { $_ -is [System.Windows.Forms.ComboBox] })[0]
+    [void]$box.Focus()
+    $script:chosen = $null
+    foreach ($keys in '{DOWN}', 'f', '{END}') { Press $keys }
+    if ($script:chosen -or $box.Text -ne 'F16') { throw 'a closed dropdown changed the key' }
+
+    foreach ($keys in ' ', '{DOWN}', '{ESC}') { Press $keys }
+    if ($script:chosen -or $box.Text -ne 'F16') { throw 'Esc did not keep the key' }
+
+    foreach ($keys in ' ', '{DOWN}') { Press $keys }
+    if ($script:chosen) { throw 'the key changed before it was chosen' }
+
+    Press '{ENTER}'
+    if ($script:chosen -ne 'F17') { throw "Enter chose '$script:chosen', not F17" }
+
+    'ok    the switch key only changes from the opened list'
 }
 
 function All-Controls($parent) {
@@ -119,6 +145,7 @@ foreach ($look in 'light', 'dark', 'contrast') {
         $settings.Show()
         $settings.Activate()
         Show-For 500
+        Try-SwitchKey $settings
         $menu = New-Menu
         $menu.Show(20, 300)
         Show-For 300

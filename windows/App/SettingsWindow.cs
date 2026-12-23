@@ -321,38 +321,69 @@ namespace MagicBridge
             }
 
             Theme.DarkParts(box, "DarkMode_CFD");
-            // the wheel never picks another key by accident
-            box.MouseWheel += delegate(object sender, MouseEventArgs args)
+            OnlyFromOpenList(box);
+            Action<string> fill = delegate(string current)
             {
-                if (!box.DroppedDown) ((HandledMouseEventArgs)args).Handled = true;
-            };
-
-            Action<string> fill = null;
-            bool filling = false;
-            fill = delegate(string current)
-            {
-                filling = true;
                 box.Items.Clear();
                 foreach (Hotkey hotkey in Hotkey.Choices) box.Items.Add(hotkey.ToString());
                 if (!box.Items.Contains(current)) box.Items.Add(current);
                 box.Items.Add("Press a combination...");
                 box.SelectedItem = current;
-                filling = false;
             };
 
             fill(now);
-            box.SelectedIndexChanged += delegate
+            // Windows may tell the choice before or after it has closed the list: look at it
+            // when both are done
+            bool chosen = false;
+            MethodInvoker settle = delegate
             {
-                if (filling) return;
-
                 string before = settings.SwitchKey;
-                string why = ChooseKey(box);
-                if (!string.IsNullOrEmpty(why)) MessageBox.Show(this, why, "MagicBridge");
+                if (chosen && (string)box.SelectedItem != before)
+                {
+                    chosen = false;
+                    string why = ChooseKey(box);
+                    if (!string.IsNullOrEmpty(why)) MessageBox.Show(this, why, "MagicBridge");
+                }
+
+                chosen = false;
                 fill(settings.SwitchKey);
                 if (settings.SwitchKey != before) changed();
             };
 
+            box.SelectionChangeCommitted += delegate
+            {
+                chosen = true;
+                BeginInvoke(settle);
+            };
+
+            box.DropDownClosed += delegate { BeginInvoke(settle); };
+
             return box;
+        }
+
+        // The closed dropdown has the focus when the window opens. There an arrow key, a letter
+        // or the wheel would pick another key without anyone noticing. Space, Enter, F4 and
+        // Alt+Down open it.
+        static void OnlyFromOpenList(ComboBox box)
+        {
+            box.MouseWheel += delegate(object sender, MouseEventArgs args)
+            {
+                if (!box.DroppedDown) ((HandledMouseEventArgs)args).Handled = true;
+            };
+
+            box.KeyDown += delegate(object sender, KeyEventArgs args)
+            {
+                bool moves = args.KeyCode >= Keys.PageUp && args.KeyCode <= Keys.Down;
+                if (moves && !args.Alt && !box.DroppedDown) args.Handled = true;
+            };
+
+            box.KeyPress += delegate(object sender, KeyPressEventArgs args)
+            {
+                if (box.DroppedDown) return;
+
+                args.Handled = true;
+                if (args.KeyChar == ' ' || args.KeyChar == '\r') box.DroppedDown = true;
+            };
         }
 
         // Sets the key picked in the dropdown, or records one. Returns why it can't be
