@@ -1,4 +1,4 @@
-// MagicBridge Setup: installs and uninstalls MagicBridge for the current user, plus the Magic
+// DeskArc Setup: installs and uninstalls DeskArc for the current user, plus the Magic
 // Mouse scroll driver.
 //   (no argument)   the install window
 //   /uninstall      started from Windows Settings > Apps
@@ -14,26 +14,24 @@ using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
-using MagicBridge;
+using DeskArc;
 
-[assembly: AssemblyTitle("MagicBridge Setup")]
-[assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.10.0.0")]
+[assembly: AssemblyTitle("DeskArc Setup")]
+[assembly: AssemblyProduct("DeskArc")]
+[assembly: AssemblyVersion("3.0.0.0")]
 
 static class Setup
 {
-    const string Version = "2.10.0";
-    const string App = "MagicBridge";
-    const string Old = "KeyBridge"; // the name this app had before
+    const string Version = "3.0.0";
+    const string App = "DeskArc";
+    const string Old = "MagicBridge"; // the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     const string Apps = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\";
     static readonly string Local =
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Dest = Path.Combine(Local, "Programs\\" + App);
     static readonly string Self = Application.ExecutablePath;
-    static readonly string Shortcut = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.Programs),
-        App + ".lnk");
+    static readonly string Shortcut = ShortcutOf(App);
     static readonly string Exe = Path.Combine(Dest, App + ".exe");
     const int RestartNeeded = 10;
     const int Failed = 1;
@@ -56,7 +54,7 @@ static class Setup
         {
             MessageBox.Show(
                 "The scroll driver: " + error.Message,
-                "MagicBridge",
+                "DeskArc",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return Failed;
@@ -77,7 +75,7 @@ static class Setup
         {
             Show(
                 "Uninstall",
-                "This removes MagicBridge, its settings and the Magic Mouse scroll driver."
+                "This removes DeskArc, its settings and the Magic Mouse scroll driver."
                     + "\n\nWindows asks once for permission.",
                 Uninstall);
         }
@@ -126,7 +124,7 @@ static class Setup
     static void DeleteUninstallCopy()
     {
         string dir = Path.GetDirectoryName(Self);
-        bool isCopy = Path.GetFileName(dir).StartsWith("MagicBridge-")
+        bool isCopy = Path.GetFileName(dir).StartsWith("DeskArc-")
             && dir.StartsWith(
                 Path.GetTempPath().TrimEnd('\\'),
                 StringComparison.OrdinalIgnoreCase);
@@ -143,8 +141,8 @@ static class Setup
     {
         string dir = Path.Combine(
             Path.GetTempPath(),
-            "MagicBridge-" + Guid.NewGuid().ToString("N"));
-        string copy = Path.Combine(dir, "MagicBridge-Uninstall.exe");
+            "DeskArc-" + Guid.NewGuid().ToString("N"));
+        string copy = Path.Combine(dir, "DeskArc-Uninstall.exe");
         Directory.CreateDirectory(dir);
         File.Copy(Self, copy, true);
 
@@ -180,8 +178,8 @@ static class Setup
             }
 
             MessageBox.Show(
-                "MagicBridge was not installed: " + error.Message,
-                "MagicBridge",
+                "DeskArc was not installed: " + error.Message,
+                "DeskArc",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             return Failed;
@@ -318,7 +316,7 @@ static class Setup
         say("Copying files...");
         Directory.CreateDirectory(Dest);
         string exe = Exe;
-        string setup = Path.Combine(Dest, "MagicBridge-Setup.exe");
+        string setup = Path.Combine(Dest, "DeskArc-Setup.exe");
         Extract(App + ".exe", exe);
         Extract("Help.txt", Path.Combine(Dest, "Help.txt"));
         if (!string.Equals(Self, setup, StringComparison.OrdinalIgnoreCase))
@@ -338,14 +336,17 @@ static class Setup
         return NextSteps(code);
     }
 
-    // The entry in Windows' list of apps; replaces KeyBridge's.
+    // The entry in Windows' list of apps; replaces the old name's.
     static void Register(string exe, string setup)
     {
         using (RegistryKey run = Registry.CurrentUser.CreateSubKey(Run))
         using (RegistryKey before = Registry.CurrentUser.OpenSubKey(Apps + App))
+        using (RegistryKey old = Registry.CurrentUser.OpenSubKey(Apps + Old))
         {
             // an update keeps the choice made before
-            startWithWindows = before == null || run.GetValue(App) != null;
+            startWithWindows = (before == null && old == null)
+                || run.GetValue(App) != null
+                || run.GetValue(Old) != null;
             run.DeleteValue(Old, false);
         }
 
@@ -362,7 +363,12 @@ static class Setup
         }
 
         Registry.CurrentUser.DeleteSubKeyTree(Apps + Old, false);
-        DeleteFolder(Path.Combine(Local, Old));
+        DeleteFolder(Path.Combine(Local, "Programs\\" + Old));
+        try
+        {
+            File.Delete(ShortcutOf(Old));
+        }
+        catch (Exception) { }
     }
 
     // Sets up the scroll driver with admin rights, unless it is there already. Returns the
@@ -403,7 +409,7 @@ static class Setup
             // a copy, because with admin rights a network drive may be out of reach
             string folder = Path.Combine(
                 Path.GetTempPath(),
-                "MagicBridge-driver-" + Guid.NewGuid().ToString("N"));
+                "DeskArc-driver-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             try
             {
@@ -428,7 +434,7 @@ static class Setup
                 MessageBox.Show(
                     "Apple's driver couldn't be fetched: " + error.Message
                         + ".\n\nTry again, choose a copy of your own, or skip it.",
-                    "MagicBridge Setup",
+                    "DeskArc Setup",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
@@ -459,7 +465,7 @@ static class Setup
 
         if (!ConnectedToMac())
         {
-            steps.Add("On the Mac: install MagicBridge, open it and leave its Settings window "
+            steps.Add("On the Mac: install DeskArc, open it and leave its Settings window "
                 + "open.");
             steps.Add("On the PC: click Finish and choose your Mac in the window that opens. "
                 + "If both computers show the same code, click Allow on the Mac, then Yes "
@@ -468,10 +474,10 @@ static class Setup
 
         steps.Add("Press F16 to move keyboard and mouse to the other computer, "
             + "then click the mouse once to wake it. Unplug their cables first.");
-        string text = "MagicBridge is installed. What's left to do:\n";
+        string text = "DeskArc is installed. What's left to do:\n";
         for (int i = 0; i < steps.Count; i++) text += "\n" + (i + 1) + ".  " + steps[i] + "\n";
 
-        return text + "\nYou find MagicBridge at its icon near the clock: click it for "
+        return text + "\nYou find DeskArc at its icon near the clock: click it for "
             + "Settings, or use the right button for its menu. After moving the devices "
             + "to this PC, wait about 3 minutes before you restart it.";
     }
@@ -507,7 +513,7 @@ static class Setup
         if (Elevated(Self, "/driver-remove") != 0)
             return "Windows didn't give permission, so nothing was removed.";
 
-        say("Removing MagicBridge...");
+        say("Removing DeskArc...");
         Stop();
         using (RegistryKey run = Registry.CurrentUser.CreateSubKey(Run))
             run.DeleteValue(App, false);
@@ -525,7 +531,7 @@ static class Setup
         DeleteFolder(Dest);
         removed = true;
 
-        return "MagicBridge was removed. Restart the PC to finish.";
+        return "DeskArc was removed. Restart the PC to finish.";
     }
 
     static void Stop()
@@ -542,31 +548,6 @@ static class Setup
                 catch (Exception) { }
             }
         }
-
-        StopKeyBridgeSsh();
-    }
-
-    // KeyBridge reached the Mac with ssh.exe, which can outlive it.
-    static void StopKeyBridgeSsh()
-    {
-        try
-        {
-            using (System.Management.ManagementObjectSearcher query =
-                new System.Management.ManagementObjectSearcher(
-                    "SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='ssh.exe'"))
-            {
-                foreach (System.Management.ManagementObject process in query.Get())
-                {
-                    if (!("" + process["CommandLine"]).Contains("id_keybridge")) continue;
-                    try
-                    {
-                        Process.GetProcessById(Convert.ToInt32(process["ProcessId"])).Kill();
-                    }
-                    catch (Exception) { }
-                }
-            }
-        }
-        catch (Exception) { }
     }
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool MoveFileEx(string from, string to, int flags);
@@ -589,6 +570,13 @@ static class Setup
         {
             return Failed;
         }
+    }
+
+    static string ShortcutOf(string name)
+    {
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            name + ".lnk");
     }
 
     static void MakeShortcut(string exe)

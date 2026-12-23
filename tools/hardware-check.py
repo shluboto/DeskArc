@@ -14,7 +14,7 @@ ADDRESS = r"[0-9a-f]{2}(?:-[0-9a-f]{2}){5}"
 
 
 def parts(report):
-    pc = report.find("===== MagicBridge PC")
+    pc = report.find("===== DeskArc PC")
     if pc < 0:
         sys.exit("FAIL  the PC didn't answer: no PC part in the report")
     return report[:pc], report[pc:]

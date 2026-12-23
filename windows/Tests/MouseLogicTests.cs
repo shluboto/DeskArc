@@ -1,7 +1,7 @@
 // Scrolling by dragging with the right button, and the reversed wheel.
 using System.Collections.Generic;
 using System.Linq;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class MouseLogicTests

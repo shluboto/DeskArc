@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the questions and messages it shows in a window of their own.
+// DeskArc for Mac - the questions and messages it shows in a window of their own.
 import AppKit
 
 extension AppDelegate {

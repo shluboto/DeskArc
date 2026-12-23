@@ -72,7 +72,7 @@ for image in images {
     ico += image
 }
 
-try ico.write(to: folder.appendingPathComponent("MagicBridge.ico"))
+try ico.write(to: folder.appendingPathComponent("DeskArc.ico"))
 
 // macOS: an .icns of typed PNG chunks.
 var body = Data()
@@ -85,6 +85,6 @@ for (type, size) in types {
 }
 
 let icns = Data("icns".utf8) + bigEndian(body.count + 8) + body
-try icns.write(to: folder.appendingPathComponent("MagicBridge.icns"))
+try icns.write(to: folder.appendingPathComponent("DeskArc.icns"))
 
 print("icons written")

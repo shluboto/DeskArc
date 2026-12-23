@@ -1,4 +1,4 @@
-// MagicBridge - tray app, settings, keyboard hook.
+// DeskArc - tray app, settings, keyboard hook.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -10,10 +10,10 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.10.0.0")]
+[assembly: AssemblyTitle("DeskArc")]
+[assembly: AssemblyVersion("3.0.0.0")]
 
-namespace MagicBridge
+namespace DeskArc
 {
     class HotkeyWindow : NativeWindow
     {
@@ -205,7 +205,7 @@ namespace MagicBridge
             {
                 tray.ShowBalloonTip(
                     4000,
-                    "MagicBridge",
+                    "DeskArc",
                     text,
                     bad ? ToolTipIcon.Warning : ToolTipIcon.Info);
             }, null);
@@ -219,7 +219,7 @@ namespace MagicBridge
                 {
                     tray.ShowBalloonTip(
                         6000,
-                        "MagicBridge",
+                        "DeskArc",
                         "This screen ignores brightness commands, "
                             + "so F1/F2 now darken the picture instead.",
                         ToolTipIcon.Info);
@@ -281,7 +281,7 @@ namespace MagicBridge
             timer.Start();
         }
 
-        // A second start of MagicBridge asks this one to show its Settings.
+        // A second start of DeskArc asks this one to show its Settings.
         void WatchSettingsRequests()
         {
             EventWaitHandle again = new EventWaitHandle(
@@ -324,7 +324,7 @@ namespace MagicBridge
                 MessageBox.Show(
                     "Windows refused the keyboard hook (error "
                         + Marshal.GetLastWin32Error() + ").",
-                    "MagicBridge");
+                    "DeskArc");
             }
 
             lastKeyEvent = Environment.TickCount;
@@ -448,7 +448,7 @@ namespace MagicBridge
                 Switcher.Log("scroll driver setting missing, repair started");
                 tray.ShowBalloonTip(
                     5000,
-                    "MagicBridge",
+                    "DeskArc",
                     "The mouse pauses briefly for scrolling: click it once to bring it back.",
                     ToolTipIcon.Info);
                 WatchRepair(address);
@@ -599,7 +599,7 @@ namespace MagicBridge
                 : !settings.Enabled ? "off"
                 : "waiting for Apple keyboard";
 
-            tray.Text = "MagicBridge: " + state;
+            tray.Text = "DeskArc: " + state;
         }
 
         // White on a dark taskbar, black on a light one; grey while switched off. Each
@@ -689,7 +689,7 @@ namespace MagicBridge
                 : switcher != null && switcher.Listening ? ", Mac connected"
                 : ", Mac not reachable";
 
-            return "MagicBridge: " + keys + mac;
+            return "DeskArc: " + keys + mac;
         }
 
         // Right after an update the old program may still hold the key for a moment, so a
@@ -714,7 +714,7 @@ namespace MagicBridge
                 Switcher.Log("switch key: " + busy);
                 tray.ShowBalloonTip(
                     5000,
-                    "MagicBridge",
+                    "DeskArc",
                     busy + " Choose another switch key in Settings.",
                     ToolTipIcon.Warning);
             }
@@ -830,7 +830,7 @@ namespace MagicBridge
         {
             try
             {
-                System.Diagnostics.Process.Start("https://github.com/shluboto/MagicBridge");
+                System.Diagnostics.Process.Start("https://github.com/shluboto/DeskArc");
             }
             catch (Exception) { }
         }
@@ -856,7 +856,7 @@ namespace MagicBridge
                             updating = false;
                             MessageBox.Show(
                                 "You have the newest version (" + Switcher.Version + ").",
-                                "MagicBridge");
+                                "DeskArc");
                         });
                         return;
                     }
@@ -880,9 +880,9 @@ namespace MagicBridge
         {
             DialogResult install = MessageBox.Show(
                 "Version " + release.Version + " is available. You have "
-                    + Switcher.Version + ".\n\nInstall it now? MagicBridge "
+                    + Switcher.Version + ".\n\nInstall it now? DeskArc "
                     + "restarts and your settings stay. Update the Mac as well.",
-                "MagicBridge",
+                "DeskArc",
                 MessageBoxButtons.YesNo);
             if (install != DialogResult.Yes)
             {
@@ -892,7 +892,7 @@ namespace MagicBridge
 
             tray.ShowBalloonTip(
                 4000,
-                "MagicBridge",
+                "DeskArc",
                 "Downloading version " + release.Version + "...",
                 ToolTipIcon.Info);
             ThreadPool.QueueUserWorkItem(delegate { InstallUpdate(release); });
@@ -904,8 +904,8 @@ namespace MagicBridge
             {
                 string file = Path.Combine(
                     Path.GetTempPath(),
-                    "MagicBridge-Setup-" + release.Version + ".exe");
-                byte[] setup = release.Fetch("MagicBridge-Setup.exe", Release.Download);
+                    "DeskArc-Setup-" + release.Version + ".exe");
+                byte[] setup = release.Fetch("DeskArc-Setup.exe", Release.Download);
                 File.WriteAllBytes(file, setup);
                 // closes this program, replaces it and starts the new one
                 System.Diagnostics.Process.Start(file, "/quiet");
@@ -925,8 +925,8 @@ namespace MagicBridge
             MessageBox.Show(
                 "The update didn't work: " + error.Message + "\n\nNothing was changed. "
                     + "You can also download it from "
-                    + "github.com/shluboto/MagicBridge/releases.",
-                "MagicBridge");
+                    + "github.com/shluboto/DeskArc/releases.",
+                "DeskArc");
         }
 
         Form connectWindow;
@@ -947,7 +947,7 @@ namespace MagicBridge
                 switcher.SetMac(address, key);
                 tray.ShowBalloonTip(
                     4000,
-                    "MagicBridge",
+                    "DeskArc",
                     "Connected to the Mac. F16 now moves keyboard and mouse.",
                     ToolTipIcon.Info);
             });
@@ -960,7 +960,7 @@ namespace MagicBridge
         {
             tray.ShowBalloonTip(
                 3000,
-                "MagicBridge",
+                "DeskArc",
                 "Collecting the diagnosis report...",
                 ToolTipIcon.Info);
             ThreadPool.QueueUserWorkItem(delegate
@@ -973,7 +973,7 @@ namespace MagicBridge
         static void ShowReportWindow(string text)
         {
             Form window = new Form();
-            window.Text = "MagicBridge diagnosis report";
+            window.Text = "DeskArc diagnosis report";
             Theme.Apply(window);
             window.ClientSize = Theme.Px(820, 560);
             window.StartPosition = FormStartPosition.CenterScreen;
@@ -1018,15 +1018,15 @@ namespace MagicBridge
         static bool AutoStart()
         {
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey))
-                return key != null && AutoPath.Equals(key.GetValue("MagicBridge"));
+                return key != null && AutoPath.Equals(key.GetValue("DeskArc"));
         }
 
         static void SetAutoStart(bool on)
         {
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
             {
-                if (on) key.SetValue("MagicBridge", AutoPath);
-                else key.DeleteValue("MagicBridge", false);
+                if (on) key.SetValue("DeskArc", AutoPath);
+                else key.DeleteValue("DeskArc", false);
             }
         }
 
@@ -1059,23 +1059,23 @@ namespace MagicBridge
             catch (Exception) { }
 
             MessageBox.Show(
-                "MagicBridge ran into an error" + (ending ? " and has to stop" : "") + ":\n\n"
+                "DeskArc ran into an error" + (ending ? " and has to stop" : "") + ":\n\n"
                     + (error == null ? "unknown" : error.Message)
                     + "\n\nThe details are in " + Path.Combine(Config.Dir, "crash.log") + ".",
-                "MagicBridge",
+                "DeskArc",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
 
-        public const string ShowSettingsEvent = "MagicBridge.ShowSettings";
+        public const string ShowSettingsEvent = "DeskArc.ShowSettings";
 
         [STAThread]
         static void Main()
         {
             bool first;
-            using (Mutex single = new Mutex(true, "MagicBridge.SingleInstance", out first))
+            using (Mutex single = new Mutex(true, "DeskArc.SingleInstance", out first))
             {
-                // opened again from the Start menu: the running MagicBridge shows its Settings
+                // opened again from the Start menu: the running DeskArc shows its Settings
                 if (!first)
                 {
                     AskRunningToShowSettings();
@@ -1083,7 +1083,7 @@ namespace MagicBridge
                 }
 
                 Application.EnableVisualStyles();
-                if (!TakeOverKeyBridge()) return;
+                if (!TakeOverOldApp()) return;
 
                 // a start that fails says so, instead of ending without a trace
                 Application.ThreadException +=
@@ -1124,13 +1124,13 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        // False when the settings of KeyBridge couldn't be taken over, after saying so.
-        static bool TakeOverKeyBridge()
+        // False when the settings of MagicBridge couldn't be taken over, after saying so.
+        static bool TakeOverOldApp()
         {
             try
             {
                 Config.TakeOver(
-                    Path.Combine(Path.GetDirectoryName(Config.Dir), "KeyBridge"),
+                    Path.Combine(Path.GetDirectoryName(Config.Dir), "MagicBridge"),
                     Config.Dir);
 
                 return true;
@@ -1138,9 +1138,9 @@ namespace MagicBridge
             catch (Exception error)
             {
                 MessageBox.Show(
-                    "The settings of KeyBridge couldn't be taken over. "
-                        + "Restart the PC, then start MagicBridge again.\n\n" + error.Message,
-                    "MagicBridge");
+                    "The settings of MagicBridge couldn't be taken over. "
+                        + "Restart the PC, then start DeskArc again.\n\n" + error.Message,
+                    "DeskArc");
                 return false;
             }
         }

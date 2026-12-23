@@ -4,7 +4,7 @@
 // accent (\u03xx) waits for the next letter.
 using System.Collections.Generic;
 
-namespace MagicBridge
+namespace DeskArc
 {
     static class OptionLayers
     {

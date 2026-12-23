@@ -1,17 +1,17 @@
-// MagicBridge - the settings file.
+// DeskArc - the settings file.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public static class Config
     {
         public static string Dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "MagicBridge");
+            "DeskArc");
         // the Mac's address
         public static string Mac = "";
         // the secret shared with the Mac, encrypted for this Windows user on disk
@@ -19,8 +19,8 @@ namespace MagicBridge
         // the Mac's devices as last heard, see Switcher.Known
         public static string Devices = "";
 
-        // Takes over the settings of KeyBridge, the name this app had before. The Mac has to
-        // be connected again.
+        // Takes over the settings of MagicBridge, the name this app had before, and the
+        // connection to the Mac with them.
         public static void TakeOver(string old, string dir)
         {
             if (!Directory.Exists(old) || Directory.Exists(dir)) return;
@@ -71,7 +71,7 @@ namespace MagicBridge
 
             if (key == "Mac")
             {
-                if (value.IndexOf('@') < 0) Mac = value;
+                Mac = value;
                 return true;
             }
 

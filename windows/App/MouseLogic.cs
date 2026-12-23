@@ -1,9 +1,9 @@
-// MagicBridge - scrolling without a driver: hold the right button (or the Fn substitute) and
+// DeskArc - scrolling without a driver: hold the right button (or the Fn substitute) and
 // move the mouse. No Windows calls in here, so it can be tested anywhere.
 using System;
 using System.Collections.Generic;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public enum MouseMsg { Move, RightDown, RightUp, Wheel, HWheel, Other }
 

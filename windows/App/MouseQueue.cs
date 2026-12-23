@@ -1,9 +1,9 @@
-// MagicBridge - what the mouse hook wants sent, waiting for the thread that sends it. No
+// DeskArc - what the mouse hook wants sent, waiting for the thread that sends it. No
 // Windows calls in here, so it can be tested anywhere.
 using System.Collections.Generic;
 using System.Threading;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public class MouseQueue
     {

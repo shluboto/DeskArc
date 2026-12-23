@@ -4,21 +4,21 @@
 import PackageDescription
 
 let package = Package(
-    name: "MagicBridge",
+    name: "DeskArc",
     platforms: [.macOS(.v13)],
     targets: [
         .target(
-            name: "MagicBridgeCore",
+            name: "DeskArcCore",
             swiftSettings: [.swiftLanguageMode(.v5)],
         ),
         .executableTarget(
             name: "TestServer",
-            dependencies: ["MagicBridgeCore"],
+            dependencies: ["DeskArcCore"],
             swiftSettings: [.swiftLanguageMode(.v5)],
         ),
         .testTarget(
-            name: "MagicBridgeCoreTests",
-            dependencies: ["MagicBridgeCore"],
+            name: "DeskArcCoreTests",
+            dependencies: ["DeskArcCore"],
             swiftSettings: [.swiftLanguageMode(.v5)],
         ),
     ],

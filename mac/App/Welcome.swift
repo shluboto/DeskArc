@@ -1,4 +1,4 @@
-// MagicBridge for Mac - shown once after the installation: what is left to do, and whether to
+// DeskArc for Mac - shown once after the installation: what is left to do, and whether to
 // open at login.
 import SwiftUI
 
@@ -9,12 +9,12 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("MagicBridge is installed").font(.title2.bold())
+            Text("DeskArc is installed").font(.title2.bold())
             Text("What's left to do:").foregroundStyle(.secondary)
             step(
                 1,
                 "Allow Bluetooth",
-                "Click Allow when macOS asks. MagicBridge can't move your devices without it.",
+                "Click Allow when macOS asks. DeskArc can't move your devices without it.",
                 model.bluetooth,
             )
             step(
@@ -27,7 +27,7 @@ struct WelcomeView: View {
                 3,
                 "Connect your PC",
                 "Leave Settings open. "
-                    + "Install MagicBridge on the PC and choose your Mac there. "
+                    + "Install DeskArc on the PC and choose your Mac there. "
                     + "If both show the same code, click Allow.",
                 model.server.key != nil,
             )

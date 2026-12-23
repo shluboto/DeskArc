@@ -1,4 +1,4 @@
-// MagicBridge Setup - installs, repairs and removes Apple's Magic Mouse scroll driver
+// DeskArc Setup - installs, repairs and removes Apple's Magic Mouse scroll driver
 // (applewirelessmouse.sys). Needs admin rights.
 // Apple's unmodified, Microsoft-signed driver comes from Apple or from the user's own copy, see
 // ApplePackage. Mice that Apple's package doesn't name (the USB-C Magic Mouse) only get the
@@ -12,7 +12,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
-using MagicBridge;
+using DeskArc;
 
 static class ScrollDriver
 {
@@ -25,16 +25,16 @@ static class ScrollDriver
         "drivers\\" + FileName);
     public static readonly string Programs = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-        "MagicBridge");
+        "DeskArc");
     public static readonly string Data = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-        "MagicBridge");
+        "DeskArc");
     public static readonly string LogFile = Path.Combine(Data, "driver.log");
 
     // Raise this when the driver setup or the repair changes: only then does an update need
     // admin rights.
     const int Level = 5;
-    const string LevelKey = "SOFTWARE\\MagicBridge";
+    const string LevelKey = "SOFTWARE\\DeskArc";
 
     static void Log(string text)
     {
@@ -155,7 +155,7 @@ static class ScrollDriver
             }
 
             return FileOk()
-                && File.Exists(Path.Combine(Programs, "MagicBridge-Setup.exe"))
+                && File.Exists(Path.Combine(Programs, "DeskArc-Setup.exe"))
                 && ScrollTask.Exists();
         }
         catch (Exception)
@@ -258,7 +258,7 @@ static class ScrollDriver
                 "ImagePath",
                 "\\SystemRoot\\System32\\drivers\\applewirelessmouse.sys",
                 RegistryValueKind.ExpandString);
-            service.SetValue("DisplayName", "Apple Magic Mouse scrolling (MagicBridge)");
+            service.SetValue("DisplayName", "Apple Magic Mouse scrolling (DeskArc)");
         }
     }
 
@@ -266,7 +266,7 @@ static class ScrollDriver
     static void InstallRepairTask(string setupExe)
     {
         Directory.CreateDirectory(Programs);
-        string copy = Path.Combine(Programs, "MagicBridge-Setup.exe");
+        string copy = Path.Combine(Programs, "DeskArc-Setup.exe");
         File.Copy(setupExe, copy, true);
         ScrollTask.Create(copy, "/repair");
         using (RegistryKey level = Registry.LocalMachine.CreateSubKey(LevelKey))
@@ -374,16 +374,17 @@ static class ScrollDriver
         }
     }
 
-    // What the former version of this app, KeyBridge, set up.
+    // What this app set up under its old name, MagicBridge.
     static void RemoveOld()
     {
-        ScrollTask.Delete("KeyBridge mouse repair");
+        ScrollTask.Delete("MagicBridge mouse repair");
+        Registry.LocalMachine.DeleteSubKeyTree("SOFTWARE\\MagicBridge", false);
         DeleteFolder(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            "KeyBridge"));
+            "MagicBridge"));
         DeleteFolder(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "KeyBridge"));
+            "MagicBridge"));
     }
 
     static void DeleteFolder(string folder)
@@ -496,7 +497,7 @@ static class ScrollDriver
             {
                 restore.InvokeMethod(
                     "CreateRestorePoint",
-                    new object[] { "Before MagicBridge mouse driver", 12, 100 });
+                    new object[] { "Before DeskArc mouse driver", 12, 100 });
             }
         }
         catch (Exception error)

@@ -1,9 +1,9 @@
-// MagicBridge - the switch key: which key or combination moves keyboard and mouse. No Windows
+// DeskArc - the switch key: which key or combination moves keyboard and mouse. No Windows
 // calls in here.
 using System;
 using System.Collections.Generic;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public struct Hotkey
     {

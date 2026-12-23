@@ -1,6 +1,6 @@
 // The Mac's real connection and switching code as a test server (mac/Sources/TestServer),
 // for the tests that run the Windows code against it. Needs a Mac with Xcode: it is built
-// with swift build, or taken from MAGICBRIDGE_TEST_SERVER. It measures which Mac code these
+// with swift build, or taken from DESKARC_TEST_SERVER. It measures which Mac code these
 // tests reach, next to what swift test measures (mac/.build/.../codecov), and CI counts both.
 using System;
 using System.Diagnostics;
@@ -71,7 +71,7 @@ public sealed class MacServer : IDisposable
 
     string Program()
     {
-        string given = Environment.GetEnvironmentVariable("MAGICBRIDGE_TEST_SERVER");
+        string given = Environment.GetEnvironmentVariable("DESKARC_TEST_SERVER");
         if (!string.IsNullOrEmpty(given)) return given;
 
         const string build = "build --product TestServer --enable-code-coverage";

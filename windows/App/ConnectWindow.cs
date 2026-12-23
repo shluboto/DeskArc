@@ -1,4 +1,4 @@
-// MagicBridge - finds the Mac in the network and connects to it: both computers show the
+// DeskArc - finds the Mac in the network and connects to it: both computers show the
 // same code.
 using System;
 using System.Collections.Generic;
@@ -6,7 +6,7 @@ using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace MagicBridge
+namespace DeskArc
 {
     class ConnectWindow : Form
     {
@@ -66,7 +66,7 @@ namespace MagicBridge
         void Search()
         {
             text.Text = "Looking for your Mac...\n"
-                + "Open MagicBridge on the Mac and choose Settings in its menu bar menu.";
+                + "Open DeskArc on the Mac and choose Settings in its menu bar menu.";
             list.Items.Clear();
             hosts.Clear();
             code.Visible = false;
@@ -101,9 +101,9 @@ namespace MagicBridge
 
             text.Text = found.Count > 0
                 ? "Choose your Mac and click Connect. "
-                    + "The Settings window of MagicBridge has to be open on the Mac."
+                    + "The Settings window of DeskArc has to be open on the Mac."
                 : "No Mac found. Both computers must be on and in the same network, "
-                    + "and MagicBridge must be running on the Mac.";
+                    + "and DeskArc must be running on the Mac.";
         }
 
         void Connect()
@@ -151,7 +151,7 @@ namespace MagicBridge
             DialogResult same = MessageBox.Show(
                 this,
                 "Did the Mac show the code " + shown + "?",
-                "MagicBridge",
+                "DeskArc",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
                 MessageBoxDefaultButton.Button2);

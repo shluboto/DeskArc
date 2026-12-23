@@ -1,8 +1,8 @@
-// The settings file, the sealed key, and taking over a KeyBridge setup.
+// The settings file, the sealed key, and taking over a MagicBridge setup.
 using System;
 using System.IO;
 using System.Linq;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class ConfigTests
@@ -74,40 +74,38 @@ public class ConfigTests
     }
 
     [Fact]
-    public void KeyBridgesAddressAndABrokenKeyAreIgnored()
+    public void ABrokenKeyIsIgnored()
     {
         Config.Save(Config.Load());
-        File.WriteAllText(SettingsFile(), "Mac=anna@192.0.2.7\nMacKey=broken\n");
+        File.WriteAllText(SettingsFile(), "Mac=192.0.2.7\nMacKey=broken\n");
 
         Config.Load();
 
-        Assert.Equal("", Config.Mac);
+        Assert.Equal("192.0.2.7", Config.Mac);
         Assert.Empty(Config.MacKey);
     }
 
     [Fact]
-    public void KeyBridgesSettingsAreTakenOverButNotItsKey()
+    public void MagicBridgesSettingsAreTakenOver()
     {
-        string old = Path.Combine(folder, "KeyBridge");
-        string now = Path.Combine(folder, "MagicBridge");
+        string old = Path.Combine(folder, "MagicBridge");
+        string now = Path.Combine(folder, "DeskArc");
         Config.TakeOver(old, now);
         Assert.False(Directory.Exists(now));
 
         Directory.CreateDirectory(old);
         File.WriteAllText(Path.Combine(old, "settings.ini"), "Enabled=False");
-        File.WriteAllText(Path.Combine(old, "id_keybridge"), "key");
         Config.TakeOver(old, now);
 
-        Assert.True(File.Exists(Path.Combine(now, "settings.ini")));
-        Assert.False(File.Exists(Path.Combine(now, "id_keybridge")));
+        Assert.Equal("Enabled=False", File.ReadAllText(Path.Combine(now, "settings.ini")));
         Assert.False(Directory.Exists(old));
     }
 
     [Fact]
     public void AnExistingSetupStays()
     {
-        string old = Path.Combine(folder, "KeyBridge");
-        string now = Path.Combine(folder, "MagicBridge");
+        string old = Path.Combine(folder, "MagicBridge");
+        string now = Path.Combine(folder, "DeskArc");
         Directory.CreateDirectory(old);
         Directory.CreateDirectory(now);
 

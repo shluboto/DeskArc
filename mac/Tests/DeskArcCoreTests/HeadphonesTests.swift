@@ -1,7 +1,7 @@
 // Headphones that move along with keyboard and mouse.
 import Foundation
 import Testing
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 @MainActor
 struct HeadphonesTests {

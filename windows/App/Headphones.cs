@@ -1,11 +1,11 @@
-// MagicBridge - headphones that move along with keyboard and mouse. They stay paired with both
+// DeskArc - headphones that move along with keyboard and mouse. They stay paired with both
 // computers and only connect and disconnect, once keyboard and mouse have arrived. The Mac
 // knows which ones the user chose. No Windows calls in here, so it can be tested anywhere.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public interface IHeadphones
     {

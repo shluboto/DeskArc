@@ -1,4 +1,4 @@
-// MagicBridge for Mac - finds a newer version in the project's GitHub releases and puts it in
+// DeskArc for Mac - finds a newer version in the project's GitHub releases and puts it in
 // place of this one.
 import AppleArchive
 import CryptoKit
@@ -14,7 +14,7 @@ struct Problem: LocalizedError {
 // The release file "version.txt": the version in the first line, then one
 // "<sha256> <file name>" line per file.
 struct Release {
-    static let url = "https://github.com/shluboto/MagicBridge/releases/latest/download/"
+    static let url = "https://github.com/shluboto/DeskArc/releases/latest/download/"
     let version: String
     let hashes: [String: String]
 
@@ -96,7 +96,7 @@ enum Update {
         try archive.write(to: file)
         try files.createDirectory(at: output, withIntermediateDirectories: true)
         try unpack(file, output)
-        let newApp = output.appendingPathComponent("MagicBridge.app")
+        let newApp = output.appendingPathComponent("DeskArc.app")
         try check(newApp, version)
 
         _ = try files.replaceItemAt(app, withItemAt: newApp)
@@ -127,12 +127,12 @@ enum Update {
         _ = try ArchiveStream.process(readingFrom: entries, writingTo: write)
     }
 
-    // The unpacked app must be intact, be MagicBridge, and have the promised version.
+    // The unpacked app must be intact, be DeskArc, and have the promised version.
     private static func check(_ app: URL, _ version: String) throws {
         var code: SecStaticCode?
         var rule: SecRequirement?
         SecRequirementCreateWithString(
-            "identifier \"com.magicbridge.app\"" as CFString,
+            "identifier \"com.deskarc.app\"" as CFString,
             [],
             &rule,
         )
@@ -144,6 +144,6 @@ enum Update {
               let info = NSDictionary(
                 contentsOf: app.appendingPathComponent("Contents/Info.plist")),
               info["CFBundleShortVersionString"] as? String == version
-        else { throw Problem("the update is not a valid MagicBridge \(version)") }
+        else { throw Problem("the update is not a valid DeskArc \(version)") }
     }
 }

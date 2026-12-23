@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the keys that work in its windows. A menu bar app shows no menus of
+// DeskArc for Mac - the keys that work in its windows. A menu bar app shows no menus of
 // its own, but macOS takes a window's shortcuts from them.
 import AppKit
 

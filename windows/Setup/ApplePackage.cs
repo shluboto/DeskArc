@@ -1,4 +1,4 @@
-// MagicBridge Setup - Apple's driver package for the Magic Mouse: three files, fetched from
+// DeskArc Setup - Apple's driver package for the Magic Mouse: three files, fetched from
 // Apple's own server or taken from a copy, and installed as Windows installs any driver. With
 // it Windows sets the scroll filter itself whenever the mouse is paired.
 // Apple only offers the files inside its Boot Camp download of 700 MB. They lie in one piece

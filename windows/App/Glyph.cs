@@ -1,9 +1,9 @@
-// MagicBridge - the icon: two screens joined by an arc. The same drawing as
+// DeskArc - the icon: two screens joined by an arc. The same drawing as
 // mac/App/Glyph.swift and shared/make-icons.swift.
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
-namespace MagicBridge
+namespace DeskArc
 {
     static class Glyph
     {

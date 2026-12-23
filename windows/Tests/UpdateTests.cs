@@ -2,7 +2,7 @@
 using System;
 using System.IO;
 using System.Text;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class UpdateTests
@@ -34,7 +34,7 @@ public class UpdateTests
 
         Assert.Same(AbcBytes, fetched);
         Assert.Equal(
-            "https://github.com/shluboto/MagicBridge/releases/download/v2.10.0/a.exe",
+            "https://github.com/shluboto/DeskArc/releases/download/v2.10.0/a.exe",
             asked);
     }
 

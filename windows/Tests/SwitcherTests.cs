@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class SwitcherTests : IClassFixture<MacServer>

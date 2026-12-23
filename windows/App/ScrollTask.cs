@@ -1,13 +1,13 @@
-// MagicBridge - the scheduled task that repairs the scroll driver setting with admin
+// DeskArc - the scheduled task that repairs the scroll driver setting with admin
 // rights. Uses Windows' Task Scheduler interface; shared by the app and the installer.
 using System;
 using System.Reflection;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public static class ScrollTask
     {
-        public const string Name = "MagicBridge mouse repair";
+        public const string Name = "DeskArc mouse repair";
 
         static object Call(object target, string name, params object[] args)
         {

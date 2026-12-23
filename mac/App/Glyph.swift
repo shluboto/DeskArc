@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the icon: two screens joined by an arc. The same drawing as
+// DeskArc for Mac - the icon: two screens joined by an arc. The same drawing as
 // windows/App/Glyph.cs and shared/make-icons.swift.
 import AppKit
 

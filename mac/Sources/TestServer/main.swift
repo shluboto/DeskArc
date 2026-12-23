@@ -7,7 +7,7 @@
 //     closed = Settings is closed, off = no Bluetooth,
 //     stuck1 / stuck2 = that device doesn't answer, quit,
 //     worn = the headphones are connected to the Mac (it also writes and removes this one)
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 import Foundation
 
 setvbuf(stdout, nil, _IOLBF, 0)

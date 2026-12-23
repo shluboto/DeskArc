@@ -1,10 +1,10 @@
-// MagicBridge Setup - asks where Apple's driver comes from when Windows doesn't have all of it
+// DeskArc Setup - asks where Apple's driver comes from when Windows doesn't have all of it
 // yet: from Apple, or from a copy.
 using System;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
-using MagicBridge;
+using DeskArc;
 
 class DriverWindow : Form
 {
@@ -22,7 +22,7 @@ class DriverWindow : Form
     // near = the folder of the setup program, where a saved copy is looked for first
     public DriverWindow(string near)
     {
-        Text = "MagicBridge Setup";
+        Text = "DeskArc Setup";
         Theme.Apply(this);
         BackColor = Theme.Card;
         ClientSize = Theme.Px(500, 272);
@@ -127,7 +127,7 @@ class DriverWindow : Form
         state.Text = ok
             ? "This is the right file."
             : Path == "" ? ""
-            : there ? "This is not the driver version MagicBridge needs."
+            : there ? "This is not the driver version DeskArc needs."
             : "There is no file with this name.";
     }
 }

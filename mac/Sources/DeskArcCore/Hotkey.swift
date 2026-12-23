@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the switch key: which key or combination moves keyboard and mouse.
+// DeskArc for Mac - the switch key: which key or combination moves keyboard and mouse.
 import Carbon
 
 struct Hotkey: Equatable {

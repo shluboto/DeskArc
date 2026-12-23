@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the menu in the menu bar, the F16 key and the windows.
+// DeskArc for Mac - the menu in the menu bar, the F16 key and the windows.
 import AppKit
 import Carbon
 import CoreBluetooth
@@ -21,17 +21,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let path = Bundle.main.bundlePath
         if path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") {
             alert(
-                "Move MagicBridge to Applications first",
-                "Drag MagicBridge onto the Applications folder in this window, "
+                "Move DeskArc to Applications first",
+                "Drag DeskArc onto the Applications folder in this window, "
                     + "then open it from there.",
             )
             return NSApp.terminate(nil)
         }
 
         NSApp.mainMenu = windowKeys()
-        makeParts()
-        guard replaceKeyBridge() else { return NSApp.terminate(nil) }
+        guard replaceOldApp() else { return NSApp.terminate(nil) }
 
+        makeParts()
         _ = bridge.radio.ready // macOS asks for Bluetooth access here
         UNUserNotificationCenter.current().delegate = self
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
@@ -49,18 +49,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    let supportFolder = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("DeskArc")
+
     private func makeParts() {
-        let folder = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("MagicBridge")
         bridge = Bridge(
-            folder: folder,
+            folder: supportFolder,
             radio: MacRadio(),
             cabled: cabledDevices,
             tell: { [weak self] text in self?.notify(text) },
         )
         server = LinkServer(
-            folder: folder,
+            folder: supportFolder,
             name: Host.current().localizedName ?? "Mac",
             allow: { [weak self] pc, code in self?.allow(pc, code) ?? false },
             handle: bridge.answer,
@@ -78,33 +79,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         )
 
         model = Model(bridge, server, system)
-    }
-
-    // False when the user would rather quit than replace the old KeyBridge.
-    private func replaceKeyBridge() -> Bool {
-        let old = KeyBridge(home: FileManager.default.homeDirectoryForCurrentUser)
-        if !old.installed { return true }
-
-        let replace = ask(
-            "MagicBridge replaces KeyBridge",
-            "Your chosen devices are taken over and the old KeyBridge Helper is removed."
-                + "\n\nMagicBridge doesn't need Remote Login. "
-                + "If you only used it for KeyBridge, "
-                + "you can switch it off in System Settings > General > Sharing.",
-            "Continue",
-            "Quit",
-        )
-        guard replace else { return false }
-
-        old.replace(bridge) {
-            let helpers = NSRunningApplication
-                .runningApplications(withBundleIdentifier: "com.keybridge.helper")
-            for helper in helpers where !helper.terminate() {
-                helper.forceTerminate()
-            }
-        }
-
-        return true
     }
 
     private func loadSwitchKey() {
@@ -162,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             ("", nil),
             ("Settings…", #selector(openSettings)),
             ("Check for Updates…", #selector(update)),
-            ("Quit MagicBridge", #selector(quit)),
+            ("Quit DeskArc", #selector(quit)),
         ]
         for (title, action) in entries {
             if let action {
@@ -234,9 +208,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
 
         alert(
-            "MagicBridge can't reach the PC",
+            "DeskArc can't reach the PC",
             "Another program uses network port \(LinkServer.defaultPort). "
-                + "Quit it, then open MagicBridge again.",
+                + "Quit it, then open DeskArc again.",
         )
     }
 
@@ -256,7 +230,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     alert(
                         "The update didn't work",
                         "\(error.localizedDescription)\n\nYou can also download it from "
-                            + "github.com/shluboto/MagicBridge/releases.",
+                            + "github.com/shluboto/DeskArc/releases.",
                     )
                 }
             }
@@ -273,15 +247,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let release = try Release(text)
         guard release.newer(than: appVersion) else {
             return onMain { [self] in
-                alert("You have the newest version", "MagicBridge \(appVersion)")
+                alert("You have the newest version", "DeskArc \(appVersion)")
             }
         }
 
         let install = onMain { [self] in
             ask(
-                "MagicBridge \(release.version) is available",
+                "DeskArc \(release.version) is available",
                 "You have \(appVersion). "
-                    + "MagicBridge restarts, and your settings stay. "
+                    + "DeskArc restarts, and your settings stay. "
                     + "Update the PC as well.",
                 "Install",
                 "Not Now",
@@ -292,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         notify("Downloading version \(release.version)…")
         let app = Bundle.main.bundleURL
-        let archive = try release.fetch("MagicBridge.aar", Release.download)
+        let archive = try release.fetch("DeskArc.aar", Release.download)
         try Update.install(archive, version: release.version, over: app)
 
         onMain { [self] in restart(app) }
@@ -311,7 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     _ = registerKey(model.key)
                     alert(
                         "The new version didn't start",
-                        "Open MagicBridge from Applications. "
+                        "Open DeskArc from Applications. "
                             + "Until then this version keeps running.",
                     )
                 }
@@ -340,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
 
         let newWindow = NSWindow(contentViewController: NSHostingController(rootView: view))
-        newWindow.title = "Welcome to MagicBridge"
+        newWindow.title = "Welcome to DeskArc"
         newWindow.styleMask = [.titled]
         newWindow.isReleasedWhenClosed = false
         newWindow.center()
@@ -355,7 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if window == nil {
             let settings = NSHostingController(rootView: SettingsView(model: model))
             let newWindow = NSWindow(contentViewController: settings)
-            newWindow.title = "MagicBridge Settings"
+            newWindow.title = "DeskArc Settings"
             newWindow.styleMask = [.titled, .closable]
             newWindow.isReleasedWhenClosed = false
             newWindow.delegate = self
@@ -390,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     private func notify(_ text: String) {
         let content = UNMutableNotificationContent()
-        content.title = "MagicBridge"
+        content.title = "DeskArc"
         content.body = text
         let request = UNNotificationRequest(
             identifier: UUID().uuidString,

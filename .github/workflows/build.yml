@@ -37,8 +37,10 @@ jobs:
           echo "$PWD/xcodegen/bin" >> "$GITHUB_PATH"
       - run: swiftlint lint --strict
       - name: Mac tests
+        timeout-minutes: 10
         run: swift test --package-path mac --enable-code-coverage
       - name: Windows tests, also against the Mac test server (at least 98 % of the lines)
+        timeout-minutes: 10
         run: dotnet test --project windows/Tests
       - name: Mac coverage of both test runs together (at least 98 % of the lines)
         working-directory: mac
@@ -50,7 +52,7 @@ jobs:
           xcrun llvm-profdata merge -o "$bin/codecov/all.profdata" "$bin"/codecov/*.profraw
           xcrun llvm-cov export -summary-only -instr-profile "$bin/codecov/all.profdata" \
             "$tests" -object "$bin/TestServer" \
-            Sources/MagicBridgeCore/{Bridge,Headphones,Link,Model,KeyBridge,Update,Hotkey}.swift \
+            Sources/DeskArcCore/{Bridge,Headphones,Link,Model,OldApp,Update,Hotkey}.swift \
             | jq -e '.data[0].totals.lines.percent | (., . >= 98)'
       - name: Windows installer
         run: dotnet build windows/Setup -c Release
@@ -58,7 +60,7 @@ jobs:
         working-directory: mac
         run: |
           xcodegen
-          xcodebuild -project MagicBridge.xcodeproj -scheme MagicBridge \
+          xcodebuild -project DeskArc.xcodeproj -scheme DeskArc \
             -configuration Release -derivedDataPath build \
             ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build
       # The .aar is what the Mac app's updater installs; version.txt is what both apps read
@@ -66,17 +68,17 @@ jobs:
       - name: Release files
         run: |
           mkdir -p dist/dmg
-          cp windows/artifacts/bin/Setup/release/MagicBridge-Setup.exe dist/
-          ditto mac/build/Build/Products/Release/MagicBridge.app dist/dmg/MagicBridge.app
-          aa archive -d dist/dmg -o dist/MagicBridge.aar
+          cp windows/artifacts/bin/Setup/release/DeskArc-Setup.exe dist/
+          ditto mac/build/Build/Products/Release/DeskArc.app dist/dmg/DeskArc.app
+          aa archive -d dist/dmg -o dist/DeskArc.aar
           ln -s /Applications dist/dmg/Applications
-          hdiutil create -volname MagicBridge -srcfolder dist/dmg -fs HFS+ -format UDZO \
-            dist/MagicBridge.dmg
+          hdiutil create -volname DeskArc -srcfolder dist/dmg -fs HFS+ -format UDZO \
+            dist/DeskArc.dmg
           rm -rf dist/dmg
           version=$(plutil -extract CFBundleShortVersionString raw mac/App/Info.plist)
           cd dist
           echo "$version" > version.txt
-          shasum -a 256 MagicBridge-Setup.exe MagicBridge.dmg MagicBridge.aar >> version.txt
+          shasum -a 256 DeskArc-Setup.exe DeskArc.dmg DeskArc.aar >> version.txt
           cat version.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -94,7 +96,7 @@ jobs:
           path: dist
       - run: ./windows/install-test.ps1
         shell: powershell
-      - run: ./windows/window-pictures.ps1 dist/MagicBridge-Setup.exe
+      - run: ./windows/window-pictures.ps1 dist/DeskArc-Setup.exe
         shell: powershell
       - uses: actions/upload-artifact@v7
         if: always()
@@ -122,6 +124,6 @@ jobs:
           awk -v title="## $version" \
             '/^## / { on = ($0 == title); next } on' CHANGELOG.md >> notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "MagicBridge $version" --notes-file notes.md --generate-notes
+            --title "DeskArc $version" --notes-file notes.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

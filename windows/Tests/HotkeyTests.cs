@@ -1,6 +1,6 @@
 // The switch key: its text, the choices, and which keys aren't allowed.
 using System.Linq;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class HotkeyTests

@@ -1,7 +1,7 @@
-// MagicBridge for Mac - moves the chosen devices and answers the PC's commands.
+// DeskArc for Mac - moves the chosen devices and answers the PC's commands.
 import Foundation
 
-let appVersion = "2.10.0"
+let appVersion = "3.0.0"
 
 final class Bridge {
     let folder: URL
@@ -133,7 +133,7 @@ final class Bridge {
     var pcOnline: Bool { locked { Date().timeIntervalSince(lastSeen) < 10 } }
 
     var status: String {
-        if !radio.ready { return "Bluetooth is off, or MagicBridge is not allowed to use it" }
+        if !radio.ready { return "Bluetooth is off, or DeskArc is not allowed to use it" }
 
         return devices.isEmpty ? "No devices chosen yet" : "READY"
     }
@@ -404,7 +404,7 @@ final class Bridge {
 
     func test() -> String {
         if !pcOnline {
-            return "The PC isn't connected. Is it on, and is MagicBridge running there?"
+            return "The PC isn't connected. Is it on, and is DeskArc running there?"
         }
 
         let id = "p\(getpid())-\(Int(Date().timeIntervalSince1970 * 1000))"
@@ -416,7 +416,7 @@ final class Bridge {
 
         return locked { pong == id }
             ? "The PC answers. Switching works."
-            : "The PC didn't answer. Update MagicBridge on the PC, or restart it there."
+            : "The PC didn't answer. Update DeskArc on the PC, or restart it there."
     }
 
     // ---- diagnosis report of both computers ----
@@ -435,13 +435,13 @@ final class Bridge {
 
         return text + (answer?.id == id
             ? answer!.text
-            : "===== PC: no answer (is it on, and is MagicBridge running there?)")
+            : "===== PC: no answer (is it on, and is DeskArc running there?)")
     }
 
     private func macReport() -> String {
         let system = ProcessInfo.processInfo.operatingSystemVersionString
         let now = Bridge.stamp.string(from: Date())
-        var text = "===== MagicBridge Mac \(appVersion), \(now)\n"
+        var text = "===== DeskArc Mac \(appVersion), \(now)\n"
             + "macOS: \(system)\n"
         text += "status: \(status), PC: \(pcOnline ? "connected" : "NOT connected"), "
             + "cables: \(cabled().joined(separator: ", "))\ndevices:\n"

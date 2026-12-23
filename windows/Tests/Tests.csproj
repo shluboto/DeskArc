@@ -7,7 +7,7 @@
     <IsPackable>false</IsPackable>
     <!-- The app's logic is compiled into this assembly, so coverage counts its namespace. -->
     <Measure>--coverlet --coverlet-include-test-assembly</Measure>
-    <MeasureWhat>--coverlet-include "[Tests]MagicBridge.*"</MeasureWhat>
+    <MeasureWhat>--coverlet-include "[Tests]DeskArc.*"</MeasureWhat>
     <Limit>--coverlet-threshold 98 --coverlet-threshold-stat Total</Limit>
     <Coverage>$(Measure) $(MeasureWhat) $(Limit)</Coverage>
     <TestingPlatformCommandLineArguments>$(Coverage)</TestingPlatformCommandLineArguments>

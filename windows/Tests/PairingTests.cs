@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class PairingTests

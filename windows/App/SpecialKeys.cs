@@ -1,4 +1,4 @@
-// MagicBridge - listens to what Apple keyboards send besides normal keys (such as the
+// DeskArc - listens to what Apple keyboards send besides normal keys (such as the
 // eject key) and logs each new kind once, so the diagnosis report shows which of them
 // Windows lets through.
 using System;
@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace MagicBridge
+namespace DeskArc
 {
     class SpecialKeys : NativeWindow
     {

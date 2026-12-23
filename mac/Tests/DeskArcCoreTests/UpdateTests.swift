@@ -2,7 +2,7 @@
 import CryptoKit
 import Foundation
 import Testing
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 let abc = Data("abc".utf8)
 let abcHash = SHA256.hash(data: abc).map { byte in String(format: "%02x", byte) }.joined()
@@ -31,7 +31,7 @@ struct ReleaseTests {
         }
 
         #expect(fetched == abc)
-        let releases = "https://github.com/shluboto/MagicBridge/releases/download"
+        let releases = "https://github.com/shluboto/DeskArc/releases/download"
         #expect(asked == "\(releases)/v2.10.0/a.aar")
     }
 
@@ -59,11 +59,11 @@ struct ReleaseTests {
 // Installing over a small signed stand-in app, version 1.0.0.
 @MainActor
 struct InstallTests {
-    let folder = MagicBridgeCoreTests.folder("install")
+    let folder = DeskArcCoreTests.folder("install")
     let app: URL
 
     init() throws {
-        app = folder.appendingPathComponent("old/MagicBridge.app")
+        app = folder.appendingPathComponent("old/DeskArc.app")
         try Fixture.app(in: folder.appendingPathComponent("old"), "1.0.0", Fixture.identifier)
     }
 
@@ -115,20 +115,20 @@ struct InstallTests {
 
 // Small signed apps and update archives, made with the system's codesign and aa.
 enum Fixture {
-    static let identifier = "com.magicbridge.app"
+    static let identifier = "com.deskarc.app"
     static let infoPlist = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .appendingPathComponent("../../App/Info.plist")
 
-    // folder/MagicBridge.app: /usr/bin/true as the app, the real Info.plist with the given
+    // folder/DeskArc.app: /usr/bin/true as the app, the real Info.plist with the given
     // version and identifier, signed as the real app is.
     static func app(in folder: URL, _ version: String, _ identifier: String) throws {
-        let contents = folder.appendingPathComponent("MagicBridge.app/Contents")
+        let contents = folder.appendingPathComponent("DeskArc.app/Contents")
         let macOS = contents.appendingPathComponent("MacOS")
         try files.createDirectory(at: macOS, withIntermediateDirectories: true)
         try files.copyItem(
             at: URL(fileURLWithPath: "/usr/bin/true"),
-            to: macOS.appendingPathComponent("MagicBridge"),
+            to: macOS.appendingPathComponent("DeskArc"),
         )
 
         let plist = try String(contentsOf: infoPlist, encoding: .utf8)
@@ -137,7 +137,7 @@ enum Fixture {
                 with: "<string>\(version)</string>",
                 options: .regularExpression,
             )
-            .replacingOccurrences(of: "com.magicbridge.app", with: identifier)
+            .replacingOccurrences(of: "com.deskarc.app", with: identifier)
         try plist.write(
             to: contents.appendingPathComponent("Info.plist"),
             atomically: true,
@@ -146,7 +146,7 @@ enum Fixture {
         try run("/usr/bin/codesign", [
             "--force", "-s", "-", "--identifier", identifier,
             "-r=designated => identifier \"\(identifier)\"",
-            folder.appendingPathComponent("MagicBridge.app").path,
+            folder.appendingPathComponent("DeskArc.app").path,
         ])
     }
 
@@ -160,7 +160,7 @@ enum Fixture {
         let source = folder.appendingPathComponent(UUID().uuidString)
         try app(in: source, version, identifier)
         if tamper {
-            let plist = source.appendingPathComponent("MagicBridge.app/Contents/Info.plist")
+            let plist = source.appendingPathComponent("DeskArc.app/Contents/Info.plist")
             let handle = try FileHandle(forWritingTo: plist)
             handle.seekToEndOfFile()
             handle.write(Data("\n".utf8))

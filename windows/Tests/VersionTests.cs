@@ -1,7 +1,7 @@
 // Every place that names the version names the same one, so a release can't ship half
 // updated. Switcher.Version is the one the others follow.
 using System.IO;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class VersionTests
@@ -20,7 +20,7 @@ public class VersionTests
     [InlineData("windows/App/App.cs", "AssemblyVersion(\"{0}.0\")")]
     [InlineData("windows/Setup/Setup.cs", "AssemblyVersion(\"{0}.0\")")]
     [InlineData("windows/Setup/Setup.cs", "Version = \"{0}\"")]
-    [InlineData("mac/Sources/MagicBridgeCore/Bridge.swift", "appVersion = \"{0}\"")]
+    [InlineData("mac/Sources/DeskArcCore/Bridge.swift", "appVersion = \"{0}\"")]
     [InlineData("mac/App/Info.plist", "ShortVersionString</key><string>{0}<")]
     [InlineData("mac/App/Info.plist", "BundleVersion</key><string>{0}<")]
     [InlineData("CHANGELOG.md", "\n## {0}\n")]

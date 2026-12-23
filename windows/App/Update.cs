@@ -1,17 +1,17 @@
-// MagicBridge - finds and fetches a newer version from the project's GitHub releases.
+// DeskArc - finds and fetches a newer version from the project's GitHub releases.
 using System;
 using System.IO;
 using System.Net;
 using System.Security.Cryptography;
 
-namespace MagicBridge
+namespace DeskArc
 {
     // The release file "version.txt": the version in the first line, then one
     // "<sha256> <file name>" line per file.
     public class Release
     {
         public const string Url =
-            "https://github.com/shluboto/MagicBridge/releases/latest/download/";
+            "https://github.com/shluboto/DeskArc/releases/latest/download/";
         public readonly string Version;
         readonly string[] lines;
 

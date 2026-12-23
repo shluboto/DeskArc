@@ -1,10 +1,10 @@
-// MagicBridge - connects and disconnects Bluetooth headphones the way Windows' sound settings
+// DeskArc - connects and disconnects Bluetooth headphones the way Windows' sound settings
 // do. When to do it is decided in Headphones.cs.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace MagicBridge
+namespace DeskArc
 {
     class BluetoothAudio : IHeadphones
     {

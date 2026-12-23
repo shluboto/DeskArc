@@ -5,7 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Collections.Generic;
 using System.Threading;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 // The steps run in order: each starts where the one before ended.

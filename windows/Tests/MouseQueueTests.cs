@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class MouseQueueTests

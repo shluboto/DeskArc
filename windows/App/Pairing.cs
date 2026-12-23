@@ -1,10 +1,10 @@
-// MagicBridge - how a device is connected to this PC. No Windows calls in here, so it can be
+// DeskArc - how a device is connected to this PC. No Windows calls in here, so it can be
 // tested anywhere.
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public interface IRadio
     {

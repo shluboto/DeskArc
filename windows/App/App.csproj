@@ -3,10 +3,10 @@
   <PropertyGroup>
     <TargetFramework>net45</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>MagicBridge</AssemblyName>
-    <RootNamespace>MagicBridge</RootNamespace>
+    <AssemblyName>DeskArc</AssemblyName>
+    <RootNamespace>DeskArc</RootNamespace>
     <LangVersion>5</LangVersion>
-    <ApplicationIcon>../../shared/MagicBridge.ico</ApplicationIcon>
+    <ApplicationIcon>../../shared/DeskArc.ico</ApplicationIcon>
     <ApplicationManifest>../app.manifest</ApplicationManifest>
     <!-- The version attributes are in App.cs, where release checks find them. -->
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>

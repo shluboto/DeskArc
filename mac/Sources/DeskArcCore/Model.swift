@@ -1,4 +1,4 @@
-// MagicBridge for Mac - what the windows show and change.
+// DeskArc for Mac - what the windows show and change.
 import AppKit
 import Carbon
 
@@ -82,7 +82,7 @@ final class Model: ObservableObject {
             ? "Connected"
             : notSetUp
                 ? "Not set up yet"
-                : "Not reachable: is the PC on, and is MagicBridge running there?"
+                : "Not reachable: is the PC on, and is DeskArc running there?"
         atLogin = system.startsAtLogin()
     }
 

@@ -1,4 +1,4 @@
-// MagicBridge - the PC's part of the diagnosis report. tools/hardware-check.py reads it by
+// DeskArc - the PC's part of the diagnosis report. tools/hardware-check.py reads it by
 // pattern: keep its lines as they are.
 using System;
 using System.Collections.Generic;
@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace MagicBridge
+namespace DeskArc
 {
     static class Report
     {
@@ -113,7 +113,7 @@ namespace MagicBridge
         {
             StringBuilder report = new StringBuilder();
             string mac = switcher.Mac;
-            report.Append("===== MagicBridge PC " + Switcher.Version
+            report.Append("===== DeskArc PC " + Switcher.Version
                 + ", " + DateTime.Now.ToString("s") + "\n");
             report.Append("Windows: " + Windows() + "\n");
             AppendSettings(report);
@@ -135,7 +135,7 @@ namespace MagicBridge
             report.Append("--- PC switch.log\n" + Tail("switch.log", 40) + "\n");
             string driverLog = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                "MagicBridge",
+                "DeskArc",
                 "driver.log");
             report.Append("--- PC driver.log\n" + Tail(driverLog, 20) + "\n");
             report.Append("--- PC brightness.log\n" + Tail("brightness.log", 8) + "\n");

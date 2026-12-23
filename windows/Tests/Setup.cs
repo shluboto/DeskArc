@@ -3,7 +3,7 @@
 using System;
 using System.IO;
 using System.Threading;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 using Xunit.Sdk;
 using Xunit.v3;

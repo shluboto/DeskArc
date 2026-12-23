@@ -1,4 +1,4 @@
-// MagicBridge - how its windows look: as large, as light or dark and as rich in contrast as
+// DeskArc - how its windows look: as large, as light or dark and as rich in contrast as
 // the user set Windows. The installer uses this file too.
 using System;
 using System.Drawing;
@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace MagicBridge
+namespace DeskArc
 {
     static class Theme
     {

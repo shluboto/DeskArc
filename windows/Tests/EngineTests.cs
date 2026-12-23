@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 // T(keys, want, ...) is one check; it reads as a table, so it keeps its short name.

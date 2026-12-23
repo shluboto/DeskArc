@@ -1,6 +1,6 @@
 // The switching logic with pretend Bluetooth and no PC.
 import Testing
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 @MainActor
 struct BridgeTests {
@@ -40,7 +40,7 @@ struct BridgeTests {
 
         let status = answer(bridge, "status")
 
-        #expect(status == ["Bluetooth is off, or MagicBridge is not allowed to use it"])
+        #expect(status == ["Bluetooth is off, or DeskArc is not allowed to use it"])
     }
 
     @Test func unknownCommandsGetNoAnswer() {

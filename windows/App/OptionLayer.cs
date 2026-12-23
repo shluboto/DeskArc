@@ -1,5 +1,5 @@
-// MagicBridge - what the Option key types on one keyboard layout. No Windows calls in here.
-namespace MagicBridge
+// DeskArc - what the Option key types on one keyboard layout. No Windows calls in here.
+namespace DeskArc
 {
     // The keys as Windows' virtual keys, and what each types with Option and with Shift and
     // Option, in the same order.

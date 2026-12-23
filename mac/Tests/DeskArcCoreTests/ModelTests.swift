@@ -1,7 +1,7 @@
 // What the Settings window shows and changes.
 import Foundation
 import Testing
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 // macOS's answers about Bluetooth and starting at login, as a test sets them.
 final class FakeSystem {

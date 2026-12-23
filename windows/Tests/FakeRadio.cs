@@ -1,7 +1,7 @@
 // Pretend Bluetooth: pairs unless the device is "gone", and connects as told.
 using System;
 using System.Collections.Generic;
-using MagicBridge;
+using DeskArc;
 
 public class FakeRadio : IRadio
 {

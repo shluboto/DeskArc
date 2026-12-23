@@ -3,6 +3,6 @@ CLAUDE.local.md
 dist/
 .build/
 .swiftpm/
-mac/MagicBridge.xcodeproj/
+mac/DeskArc.xcodeproj/
 mac/build/
 windows/artifacts/

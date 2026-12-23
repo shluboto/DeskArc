@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the encrypted connection the PC opens. The protocol is described
+// DeskArc for Mac - the encrypted connection the PC opens. The protocol is described
 // in AGENTS.md.
 import CommonCrypto
 import CryptoKit
@@ -324,7 +324,7 @@ final class LinkServer {
         if free { asking = true }
         lock.unlock()
         guard free else {
-            let refusal = "no\nopen Settings in the MagicBridge menu on the Mac first"
+            let refusal = "no\nopen Settings in the DeskArc menu on the Mac first"
             return try wire.write(Data(refusal.utf8))
         }
 

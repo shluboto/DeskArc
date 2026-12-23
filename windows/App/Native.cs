@@ -1,4 +1,4 @@
-// MagicBridge - Windows calls: sending keys, finding Apple devices, brightness.
+// DeskArc - Windows calls: sending keys, finding Apple devices, brightness.
 using System;
 using System.Collections.Generic;
 using System.Management;
@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public class RawDevice
     {
@@ -500,7 +500,7 @@ namespace MagicBridge
             return layouts.TryGetValue(id, out layout) ? layout : Layout.Other;
         }
 
-        // Windows' numbers of the keyboards whose Mac Option characters MagicBridge types.
+        // Windows' numbers of the keyboards whose Mac Option characters DeskArc types.
         static readonly Dictionary<int, Layout> layouts = new Dictionary<int, Layout>
         {
             { 0x0409, Layout.US }, { 0x0809, Layout.UK },

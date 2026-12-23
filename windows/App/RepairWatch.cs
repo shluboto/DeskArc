@@ -1,9 +1,9 @@
-// MagicBridge - the scroll repair restarts the mouse, which often stays disconnected until it
+// DeskArc - the scroll repair restarts the mouse, which often stays disconnected until it
 // is clicked.
 using System;
 using System.Globalization;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public static class RepairWatch
     {

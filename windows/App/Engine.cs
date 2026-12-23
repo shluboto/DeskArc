@@ -1,8 +1,8 @@
-// MagicBridge - remapping logic. No Windows calls in here, so it can be tested anywhere.
+// DeskArc - remapping logic. No Windows calls in here, so it can be tested anywhere.
 using System;
 using System.Collections.Generic;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public static class VK
     {
@@ -26,7 +26,7 @@ namespace MagicBridge
 
     public enum FnKey { None, RightCommand, CapsLock }
 
-    // the Windows keyboard layouts whose Mac Option characters MagicBridge types
+    // the Windows keyboard layouts whose Mac Option characters DeskArc types
     public enum Layout
     {
         Other, US, UK, German, SwissGerman, SwissFrench, French, Belgian, Italian, Spanish,

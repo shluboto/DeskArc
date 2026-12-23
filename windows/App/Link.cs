@@ -1,4 +1,4 @@
-// MagicBridge - the encrypted connection to the Mac app. The protocol is described in
+// DeskArc - the encrypted connection to the Mac app. The protocol is described in
 // AGENTS.md.
 using System;
 using System.IO;
@@ -6,7 +6,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public sealed class Link : IDisposable
     {
@@ -248,7 +248,7 @@ namespace MagicBridge
         }
 
         // ---- connecting a PC and a Mac for the first time ----
-        // The name of the Mac running MagicBridge at this address, or null.
+        // The name of the Mac running DeskArc at this address, or null.
         public static string Hello(string host) { return Hello(host, Port); }
 
         public static string Hello(string host, int port)

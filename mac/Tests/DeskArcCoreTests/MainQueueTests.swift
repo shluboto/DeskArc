@@ -3,7 +3,7 @@
 // main queue can deliver nothing else; XCTest runs it on the main thread as the app does.
 import Foundation
 import XCTest
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 final class MainQueueTests: XCTestCase {
     // Bluetooth work on the main thread can still receive what the main queue delivers, as a

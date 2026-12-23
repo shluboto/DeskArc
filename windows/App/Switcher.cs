@@ -1,4 +1,4 @@
-// MagicBridge - moves the Bluetooth keyboard and mouse between this PC and a Mac.
+// DeskArc - moves the Bluetooth keyboard and mouse between this PC and a Mac.
 // The PC opens the connection to the Mac (Link.cs), so no port is opened on the PC.
 using System;
 using System.Collections.Generic;
@@ -7,7 +7,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public class Switcher
     {
@@ -132,7 +132,7 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        public const string Version = "2.10.0";
+        public const string Version = "3.0.0";
 
         // ---- finding the Mac again when its address changes ----
         // Another computer only counts as "the Mac" if it proves that it knows the key.
@@ -157,7 +157,7 @@ namespace MagicBridge
             }
 
             string[] found = Scan();
-            string result = "computers with MagicBridge's port: " + string.Join(", ", found);
+            string result = "computers with DeskArc's port: " + string.Join(", ", found);
             bool quiet = !now && result == lastSearch;
             lastSearch = result;
             if (!quiet)

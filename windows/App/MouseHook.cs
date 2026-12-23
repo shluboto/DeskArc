@@ -1,4 +1,4 @@
-// MagicBridge - the mouse hook. Windows waits for its answer on every mouse movement and
+// DeskArc - the mouse hook. Windows waits for its answer on every mouse movement and
 // drops a hook that is slow, so it has a thread of its own and sends nothing itself: Windows
 // can deliver the next movement while SendInput still runs, and a second SendInput inside the
 // first one can hang for ever.
@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace MagicBridge
+namespace DeskArc
 {
     class MouseHook
     {

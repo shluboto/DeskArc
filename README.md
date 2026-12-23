@@ -1,4 +1,4 @@
-# MagicBridge
+# DeskArc
 
 Use an Apple Magic Keyboard and Magic Mouse on Windows 11 as if they belonged there, and move both between a PC and a Mac
 with one key: **F16**, or any key you choose in Settings. No subscription and no extra hardware.
@@ -10,13 +10,13 @@ Look for its icon, two screens joined by an arc: near the clock on Windows, in t
 - **Keyboard:** Cmd works as Ctrl, control as the Windows key, the top row controls brightness, media and volume, and Option
   types the characters of a Mac layout: German, Swiss, US, UK, French, Belgian, Italian, Spanish, Latin American,
   Portuguese, Brazilian, Danish, Norwegian, Swedish and Finnish, taken from macOS (reports are welcome in
-  [issue #5](https://github.com/shluboto/MagicBridge/issues/5)). In full-screen games F1 to F12 stay normal F-keys.
+  [issue #5](https://github.com/shluboto/DeskArc/issues/5)). In full-screen games F1 to F12 stay normal F-keys.
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
 - **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 10 seconds.
 - **Headphones:** AirPods and other Bluetooth headphones can move along.
 
 **Tested with** a Magic Keyboard with Numeric Keypad and a Magic Mouse 2 (both Lightning) and a German layout. Other Apple
-keyboards and mice should work; reports are collected in [issue #6](https://github.com/shluboto/MagicBridge/issues/6).
+keyboards and mice should work; reports are collected in [issue #6](https://github.com/shluboto/DeskArc/issues/6).
 
 The full list of keys and settings is in [Help.txt](windows/Setup/Help.txt), which Settings on the PC also opens.
 
@@ -41,8 +41,8 @@ with numeric keypad and a Magic Mouse 2 (Lightning), with a German keyboard layo
 
 ## Download
 
-[The newest release](https://github.com/shluboto/MagicBridge/releases/latest) has `MagicBridge-Setup.exe` for the PC and
-`MagicBridge.dmg` for the Mac. After that, **Check for Updates** in the MagicBridge menu on each computer is enough.
+[The newest release](https://github.com/shluboto/DeskArc/releases/latest) has `DeskArc-Setup.exe` for the PC and
+`DeskArc.dmg` for the Mac. After that, **Check for Updates** in the DeskArc menu on each computer is enough.
 
 ## Build
 
@@ -52,8 +52,8 @@ Both apps are built and tested on a Mac with Xcode, the [.NET SDK](https://dotne
 ```sh
 swift test --package-path mac          # the Mac app's logic
 dotnet test --project windows/Tests    # the PC app's logic, also against the Mac's code
-dotnet build windows/Setup -c Release  # windows/artifacts/bin/Setup/release/MagicBridge-Setup.exe
-cd mac && xcodegen && open MagicBridge.xcodeproj   # the Mac app in Xcode
+dotnet build windows/Setup -c Release  # windows/artifacts/bin/Setup/release/DeskArc-Setup.exe
+cd mac && xcodegen && open DeskArc.xcodeproj   # the Mac app in Xcode
 ```
 
 The tests need no real devices. GitHub runs them for every change, checks how many lines they reach, builds both installers,
@@ -61,16 +61,16 @@ then installs, updates and removes the app on a real Windows: see [build.yml](.g
 
 ## Install
 
-1. **PC:** open `MagicBridge-Setup.exe` and click Install. The last page shows what is left to do and lets you choose
-   whether MagicBridge starts with Windows. Restart the PC once if it says so, for scrolling.
-2. **Mac:** open `MagicBridge.dmg`, drag MagicBridge to Applications and open it there. macOS refuses it the first time: allow it
+1. **PC:** open `DeskArc-Setup.exe` and click Install. The last page shows what is left to do and lets you choose
+   whether DeskArc starts with Windows. Restart the PC once if it says so, for scrolling.
+2. **Mac:** open `DeskArc.dmg`, drag DeskArc to Applications and open it there. macOS refuses it the first time: allow it
    under System Settings > Privacy & Security > Open Anyway. A welcome window shows the next steps; then choose your
    keyboard and mouse in the Settings window.
-3. **Connect them:** leave the Settings window open. On the PC, choose Settings > Connect to Mac in the MagicBridge menu. Both
+3. **Connect them:** leave the Settings window open. On the PC, choose Settings > Connect to Mac in the DeskArc menu. Both
    computers show the same code: click Allow on the Mac, then Yes on the PC.
 
-KeyBridge is the name this app had before. Both installers replace it and keep your settings. Update both computers, because
-the old and the new version can't talk to each other.
+**Coming from MagicBridge?** That was this app's name up to version 2.10.0. Install DeskArc by hand on both computers, because
+MagicBridge can't update itself to the new name. Your settings and the connection are taken over, and the old app is removed.
 
 ## Switching
 
@@ -88,7 +88,7 @@ phone they stay there. Tested with AirPods Pro.
 **If a device gets stuck,** plug it into the Mac with its cable. The Mac pairs it at once.
 
 **If the mouse is slow to respond after a pause on the PC,** open Device Manager > Bluetooth > your Bluetooth adapter >
-Power Management and untick "Allow the computer to turn off this device to save power" ([#2](https://github.com/shluboto/MagicBridge/issues/2)).
+Power Management and untick "Allow the computer to turn off this device to save power" ([#2](https://github.com/shluboto/DeskArc/issues/2)).
 
 ## How it works
 
@@ -97,7 +97,7 @@ Power Management and untick "Allow the computer to turn off this device to save 
 | Windows tray app: keys, scrolling, brightness, pairing | [windows/App/](windows/App/) |
 | Windows installer and scroll driver setup | [windows/Setup/](windows/Setup/) |
 | Windows tests | [windows/Tests/](windows/Tests/) |
-| Mac app | [mac/App/](mac/App/), its logic in [mac/Sources/MagicBridgeCore/](mac/Sources/MagicBridgeCore/) |
+| Mac app | [mac/App/](mac/App/), its logic in [mac/Sources/DeskArcCore/](mac/Sources/DeskArcCore/) |
 | Mac tests | [mac/Tests/](mac/Tests/) |
 | Icons | [shared/](shared/) |
 

@@ -1,6 +1,6 @@
 // What the scroll repair reports, and when it asks for a click.
 using System;
-using MagicBridge;
+using DeskArc;
 using Xunit;
 
 public class RepairWatchTests

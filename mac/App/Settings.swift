@@ -1,4 +1,4 @@
-// MagicBridge for Mac - the Settings window, which is also the setup on first start.
+// DeskArc for Mac - the Settings window, which is also the setup on first start.
 import AppKit
 import SwiftUI
 
@@ -16,8 +16,8 @@ struct SettingsView: View {
                     Text(model.bluetooth
                         ? "Ready"
                         : model.denied
-                            ? "MagicBridge isn't allowed to use Bluetooth"
-                            : "Turn on Bluetooth and allow MagicBridge to use it")
+                            ? "DeskArc isn't allowed to use Bluetooth"
+                            : "Turn on Bluetooth and allow DeskArc to use it")
                     Spacer()
                     if !model.bluetooth {
                         Button("Open System Settings") {
@@ -91,7 +91,7 @@ struct SettingsView: View {
                 }
 
                 if model.notSetUp {
-                    Text("To connect a PC, open MagicBridge Settings there and click "
+                    Text("To connect a PC, open DeskArc Settings there and click "
                         + "“Connect to Mac…”. Keep this window open.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -125,7 +125,7 @@ struct SettingsView: View {
         .frame(width: 500, height: 730)
     }
 
-    private let projectPage = URL(string: "https://github.com/shluboto/MagicBridge")!
+    private let projectPage = URL(string: "https://github.com/shluboto/DeskArc")!
 
     // The dropdown's choice: a saved key, or "record" while a combination is pressed.
     private var switchKey: Binding<String> {

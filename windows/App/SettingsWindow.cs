@@ -1,4 +1,4 @@
-// MagicBridge - the Settings window, laid out like Windows 11 Settings: one page of
+// DeskArc - the Settings window, laid out like Windows 11 Settings: one page of
 // cards, which scrolls on a small screen. The icon's menu keeps the everyday actions.
 using System;
 using System.Collections.Generic;
@@ -6,7 +6,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
-namespace MagicBridge
+namespace DeskArc
 {
     class SettingsWindow : Form
     {
@@ -39,7 +39,7 @@ namespace MagicBridge
             this.changed = changed;
             this.setKey = setKey;
             this.keyActive = keyActive;
-            Text = "MagicBridge Settings";
+            Text = "DeskArc Settings";
             StartPosition = FormStartPosition.Manual; // FitScreen centres it
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -151,7 +151,7 @@ namespace MagicBridge
                 "Copies what both computers logged, to send with a question",
                 Buttons(new string[] { "Copy" }, macActions[3])));
             page.Controls.Add(Card(
-                "MagicBridge " + Switcher.Version,
+                "DeskArc " + Switcher.Version,
                 "News, downloads and questions are on the project page",
                 Buttons(new string[] { "Project page" }, macActions[5])));
         }
@@ -342,7 +342,7 @@ namespace MagicBridge
                 {
                     chosen = false;
                     string why = ChooseKey(box);
-                    if (!string.IsNullOrEmpty(why)) MessageBox.Show(this, why, "MagicBridge");
+                    if (!string.IsNullOrEmpty(why)) MessageBox.Show(this, why, "DeskArc");
                 }
 
                 chosen = false;

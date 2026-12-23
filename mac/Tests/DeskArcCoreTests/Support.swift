@@ -1,6 +1,6 @@
 // What the tests share: pretend Bluetooth, a folder per test, and a bridge to try things on.
 import Foundation
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 final class FakeRadio: Radio {
     var ready = true

@@ -1,7 +1,7 @@
 // onMain: work for the main thread, asked from other threads.
 import Foundation
 import Testing
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 @MainActor
 struct MainThreadTests {

@@ -1,18 +1,18 @@
 # Shows the app's windows and menu light, dark and in high contrast, at 100 % and 150 %, and
 # takes pictures: GitHub's Windows has a small screen without scaling. Also checks the keyboard
-# in Settings. $setup: path of MagicBridge-Setup.exe, which carries the app.
+# in Settings. $setup: path of DeskArc-Setup.exe, which carries the app.
 param($setup)
 $ErrorActionPreference = 'Stop'
 $folder = New-Item -ItemType Directory -Force screenshots
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$app = Join-Path $env:TEMP 'MagicBridge-pictures.exe'
+$app = Join-Path $env:TEMP 'DeskArc-pictures.exe'
 $carrier = [Reflection.Assembly]::LoadFrom((Resolve-Path $setup).Path)
-$resource = $carrier.GetManifestResourceStream('MagicBridge.exe')
+$resource = $carrier.GetManifestResourceStream('DeskArc.exe')
 $file = [IO.File]::Create($app)
 $resource.CopyTo($file)
 $file.Close()
 $assembly = [Reflection.Assembly]::LoadFrom($app)
-$theme = $assembly.GetType('MagicBridge.Theme')
+$theme = $assembly.GetType('DeskArc.Theme')
 $any = [Reflection.BindingFlags]'Static, Instance, Public, NonPublic'
 $themes = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -24,7 +24,7 @@ function New-Window($type, $arguments) {
         $values[$i] = $arguments[$i].PSObject.BaseObject
     }
 
-    $assembly.GetType("MagicBridge.$type").GetConstructors()[0].Invoke($values)
+    $assembly.GetType("DeskArc.$type").GetConstructors()[0].Invoke($values)
 }
 
 function Show-For($milliseconds) {
@@ -48,13 +48,13 @@ function Picture($name) {
 function New-Settings {
     $nothing = [Action]{ }
     New-Window SettingsWindow @(
-        (New-Object MagicBridge.Settings),
+        (New-Object DeskArc.Settings),
         $nothing,
         [Action[]]@($nothing, $nothing, $nothing, $nothing, $nothing, $nothing),
         [Func[bool]]{ $true },
         [Action[bool]]{ param($on) $script:switched = $on },
         'F16',
-        [Func[MagicBridge.Hotkey, string]]{ param($key) $script:chosen = "$key"; $null },
+        [Func[DeskArc.Hotkey, string]]{ param($key) $script:chosen = "$key"; $null },
         [Action[bool]]{ })
 }
 
@@ -112,7 +112,7 @@ public static class HighContrast
 # The menu's look; its entries are the app's.
 function New-Menu {
     $menu = New-Object System.Windows.Forms.ContextMenuStrip
-    [void]$menu.Items.Add('MagicBridge: on, Mac connected')
+    [void]$menu.Items.Add('DeskArc: on, Mac connected')
     $menu.Items[0].Enabled = $false
     [void]$menu.Items.Add('-')
     [void]$menu.Items.Add('Move to Mac')
@@ -121,7 +121,7 @@ function New-Menu {
     $menu.Items[3].Checked = $true
     if ($theme.GetField('Dark').GetValue($null) -or
         $theme.GetField('Contrast').GetValue($null)) {
-        $menu.Renderer = $assembly.GetType('MagicBridge.ThemeMenu').GetConstructors()[0].
+        $menu.Renderer = $assembly.GetType('DeskArc.ThemeMenu').GetConstructors()[0].
             Invoke($null)
     }
 
@@ -172,7 +172,7 @@ foreach ($look in 'light', 'dark', 'contrast') {
         Picture "connect-code-$name"
         $connect.Close()
 
-        [void]$assembly.GetType('MagicBridge.TrayApp').GetMethod('ShowReportWindow', $any).
+        [void]$assembly.GetType('DeskArc.TrayApp').GetMethod('ShowReportWindow', $any).
             Invoke($null, @("A report`n" * 60))
         Show-For 300
         Picture "report-$name"

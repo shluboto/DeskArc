@@ -1,4 +1,4 @@
-// MagicBridge for Mac - Bluetooth. All calls run on the main thread, where IOBluetooth
+// DeskArc for Mac - Bluetooth. All calls run on the main thread, where IOBluetooth
 // delivers its callbacks.
 import CoreBluetooth
 import Foundation

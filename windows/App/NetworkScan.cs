@@ -1,4 +1,4 @@
-// MagicBridge - looks for computers with MagicBridge's port open.
+// DeskArc - looks for computers with DeskArc's port open.
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -6,11 +6,11 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 
-namespace MagicBridge
+namespace DeskArc
 {
     static class NetworkScan
     {
-        // Addresses in the PC's own /24 networks where MagicBridge's port is open.
+        // Addresses in the PC's own /24 networks where DeskArc's port is open.
         public static string[] Run()
         {
             List<string> open = new List<string>();

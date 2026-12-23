@@ -1,9 +1,9 @@
-// MagicBridge - Windows' Bluetooth calls for one known device. When to use them is
+// DeskArc - Windows' Bluetooth calls for one known device. When to use them is
 // decided in Pairing.cs.
 using System;
 using System.Runtime.InteropServices;
 
-namespace MagicBridge
+namespace DeskArc
 {
     public class Bluetooth : IRadio
     {

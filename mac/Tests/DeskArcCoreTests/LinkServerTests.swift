@@ -2,7 +2,7 @@
 import CryptoKit
 import Foundation
 import Testing
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 // A running server on its own port, and raw connections to it.
 final class RawLink {

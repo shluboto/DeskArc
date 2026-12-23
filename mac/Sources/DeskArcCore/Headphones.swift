@@ -1,4 +1,4 @@
-// MagicBridge for Mac - headphones that move along with keyboard and mouse. They stay paired
+// DeskArc for Mac - headphones that move along with keyboard and mouse. They stay paired
 // with both computers, so moving them only means connecting them. The PC does it, once
 // keyboard and mouse have arrived.
 import Foundation

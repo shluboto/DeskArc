@@ -1,6 +1,12 @@
 # Changelog
 
-What is new in each version, for the people who use MagicBridge. The build puts the section of a version on its release page.
+What is new in each version, for the people who use DeskArc. The build puts the section of a version on its release page.
+
+## 3.0.0
+
+- **MagicBridge is now called DeskArc**, because another app for Magic devices has the old name too. It works as before.
+- **Install it once by hand on both computers:** MagicBridge can't update itself to the new name. Your settings and the connection between the computers are taken over, and the old app is removed.
+- On the Mac, macOS asks you to allow Bluetooth again.
 
 ## 2.10.0
 

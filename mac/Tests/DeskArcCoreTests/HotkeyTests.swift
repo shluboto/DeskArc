@@ -1,7 +1,7 @@
 // The switch key: names, saving, which keys are allowed, and recording one in Settings.
 import Carbon
 import Testing
-@testable import MagicBridgeCore
+@testable import DeskArcCore
 
 let optionCommandK = Hotkey(code: 40, mods: UInt32(cmdKey | optionKey | 0x8000))
 
