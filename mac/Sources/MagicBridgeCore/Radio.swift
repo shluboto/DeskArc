@@ -9,6 +9,8 @@ protocol Radio {
 
     // keyboards, mice and trackpads only: the PC switches on just their input service
     func paired() -> [(address: String, name: String)]
+    // the headphones paired with this Mac, connected or not
+    func headphones() -> [(address: String, name: String)]
     func connected(_ address: String) -> Bool
     func unpair(_ address: String)
     func pair(_ address: String) -> Int32
@@ -68,12 +70,20 @@ struct MacRadio: Radio {
     }
 
     func paired() -> [(address: String, name: String)] {
+        paired(kBluetoothDeviceClassMajorPeripheral)
+    }
+
+    func headphones() -> [(address: String, name: String)] {
+        paired(kBluetoothDeviceClassMajorAudio)
+    }
+
+    private func paired(_ kind: Int) -> [(address: String, name: String)] {
         onMain {
             let all = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice]) ?? []
-            let peripheral = BluetoothDeviceClassMajor(kBluetoothDeviceClassMajorPeripheral)
+            let wanted = BluetoothDeviceClassMajor(kind)
 
             return all
-                .filter { device in device.deviceClassMajor == peripheral }
+                .filter { device in device.deviceClassMajor == wanted }
                 .map { device in (device.addressString ?? "", device.name ?? "") }
         }
     }

@@ -13,6 +13,7 @@ Look for its icon, two screens joined by an arc: near the clock on Windows, in t
   [issue #5](https://github.com/shluboto/MagicBridge/issues/5)). In full-screen games F1 to F12 stay normal F-keys.
 - **Mouse:** swipe to scroll with Apple's own driver, or hold the right mouse button and move.
 - **Switching:** F16 unpairs keyboard and mouse on one computer and pairs them on the other, in about 15 seconds.
+- **Headphones:** AirPods and other Bluetooth headphones can move along.
 
 **Tested with** a Magic Keyboard with Numeric Keypad and a Magic Mouse 2 (both Lightning) and a German layout. Other Apple
 keyboards and mice should work; reports are collected in [issue #6](https://github.com/shluboto/MagicBridge/issues/6).
@@ -78,6 +79,10 @@ network, and the devices must not be plugged in by cable. With Apple's complete 
 away on the PC. Without it (your own copy of only the driver file, or a USB-C Magic Mouse) scrolling is set up again after each
 move, which pauses the mouse for a few seconds; if it doesn't come back, click it.
 
+**Headphones move along** if you tick them in the Mac's Settings. Pair them with the PC once, in Windows' Bluetooth settings.
+They follow keyboard and mouse a few seconds later, but only when they are connected to the computer you leave: in use with a
+phone they stay there. Tested with AirPods Pro.
+
 **If the other computer is off,** choose **Bring here** in the menu of the one you're using.
 
 **If a device gets stuck,** plug it into the Mac with its cable. The Mac pairs it at once.
@@ -97,7 +102,8 @@ Power Management and untick "Allow the computer to turn off this device to save 
 | Icons | [shared/](shared/) |
 
 The PC keeps an encrypted connection to the Mac open, so no port is opened on the PC. The computer that has the devices unpairs
-them and the other one pairs them. If that fails, the first one takes them back.
+them and the other one pairs them. If that fails, the first one takes them back. Headphones stay paired with both computers and
+only connect and disconnect.
 
 Not affiliated with or endorsed by Apple or Microsoft.
 

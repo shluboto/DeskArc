@@ -23,6 +23,7 @@
     <Compile Include="../App/RepairWatch.cs" Link="App/RepairWatch.cs" />
     <Compile Include="../App/Config.cs" Link="App/Config.cs" />
     <Compile Include="../App/Pairing.cs" Link="App/Pairing.cs" />
+    <Compile Include="../App/Headphones.cs" Link="App/Headphones.cs" />
     <Compile Include="../App/Update.cs" Link="App/Update.cs" />
     <Compile Include="../App/Link.cs" Link="App/Link.cs" />
     <Compile Include="../App/Switcher.cs" Link="App/Switcher.cs" />

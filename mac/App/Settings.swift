@@ -49,6 +49,16 @@ struct SettingsView: View {
                         }
                     }
                 }
+
+                if model.devices.contains(where: { device in
+                    device.headphones && device.chosen
+                }) {
+                    Text("Headphones move along when they are connected to the computer you "
+                        + "leave. Pair them with the PC once, in its Bluetooth settings.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Section("PC") {

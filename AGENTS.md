@@ -44,7 +44,8 @@ rules are read for.
 One folder per computer, each with its app, installer and tests; `shared/` holds what both use (the icons).
 - `windows/`: a .NET solution (`MagicBridge.slnx`). Build output goes to `windows/artifacts/`.
   - `App/`: the tray app (C# 5, .NET Framework 4.5, WinForms). `Engine.cs` (keys), `OptionLayer.cs`, `MouseLogic.cs`, `MouseQueue.cs`,
-    `RepairWatch.cs`, `Pairing.cs` and `Switcher.cs` make no Windows calls. `MouseHook.cs` runs on a thread of its own.
+    `RepairWatch.cs`, `Pairing.cs`, `Headphones.cs` and `Switcher.cs` make no Windows calls.
+    `MouseHook.cs` runs on a thread of its own.
     `Native.cs` sets HDR brightness with an undocumented DisplayConfigSetDeviceInfo type. `Theme.cs` gives every window its
     size, colours and fonts, also in the installer: use `Theme.Px`, `Theme.Font` and its colours, never fixed ones.
   - `Setup/`: the installer, which carries the app's exe. It starts itself again with admin rights for the scroll driver, and
@@ -75,6 +76,11 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
 - **Switch to the PC:** the PC keeps `listen` open. The Mac unpairs its devices and sends `TAKE`; the PC asks for `devices`, pairs
   them and sends `ok` or `fail <addresses>`; the Mac takes back what failed, or everything if no answer comes in time.
 
+- **Headphones** (chosen on the Mac, in a list of their own, because the PC pairs everything in `devices` as an input device):
+  after a switch to the PC it asks for `headphones here` (those connected to the Mac) and connects them, which takes them from
+  the Mac. After a switch to the Mac it disconnects its own and sends `connect <addresses>`. An older version on either side
+  leaves them where they are.
+
 ## Lessons learned (don't repeat)
 - macOS: a Bluetooth permission covers only the app itself, not tools it starts. It is tied to the code signature, so
   `mac/project.yml` signs with a fixed designated requirement; without it every build has to be allowed again.
@@ -99,6 +105,8 @@ The PC opens TCP connections to the Mac, each for one command. Messages have a 4
   file. Right after the package's installation the mouse may not respond until a restart.
 - Apple's files never go into this repository, the installer or a link to somebody's copy: the licence forbids passing them on
   (the owner, 2026-12-23). Setup fetches them from Apple; the positions in `ApplePackage.cs` belong to that one download.
+- PC: Windows connects and disconnects Bluetooth audio with KSPROPSETID_BtAudio (documented by Microsoft). Its success only
+  means that the driver tries: AirPods Pro took 8 s to arrive (2026-12-23). A Mac takes them back by itself once they are free.
 - An update runs the installed version's updater, so a fix to the updater helps only from the next update. Before a release
   that changes Check for Updates, try it on both computers; a broken updater leaves only installing the new version by hand.
 - Mac: macOS removes a pairing a moment after `remove`, and a pairing's finished message may belong to the previous device:

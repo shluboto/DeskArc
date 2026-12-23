@@ -11,7 +11,7 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("MagicBridge")]
-[assembly: AssemblyVersion("2.9.11.0")]
+[assembly: AssemblyVersion("2.10.0.0")]
 
 namespace MagicBridge
 {
@@ -245,6 +245,7 @@ namespace MagicBridge
                 }, null);
             };
 
+            switcher.Headphones = new HeadphoneMover(switcher, new BluetoothAudio(), Notify);
             switcher.Scan = NetworkScan.Run;
             switcher.BeforePairing = delegate
             {

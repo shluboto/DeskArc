@@ -23,6 +23,8 @@ namespace MagicBridge
         public Func<string[]> Scan = delegate { return new string[0]; };
         public Func<string> Report = delegate { return ""; };
         public readonly IRadio Radio;
+        // moves the headphones too; null = there are none to move
+        public HeadphoneMover Headphones;
 
         public Switcher(IRadio radio, Action<string, bool> notify, Action released)
         {
@@ -55,7 +57,7 @@ namespace MagicBridge
             Names = NamesIn(saved);
         }
 
-        static Dictionary<ulong, string> NamesIn(string text)
+        internal static Dictionary<ulong, string> NamesIn(string text)
         {
             Dictionary<ulong, string> names = new Dictionary<ulong, string>();
             foreach (string line in text.Split('\n', '|'))
@@ -130,7 +132,7 @@ namespace MagicBridge
             catch (Exception) { }
         }
 
-        public const string Version = "2.9.11";
+        public const string Version = "2.10.0";
 
         // ---- finding the Mac again when its address changes ----
         // Another computer only counts as "the Mac" if it proves that it knows the key.
@@ -327,6 +329,7 @@ namespace MagicBridge
             if (reply.Contains("GRABBED"))
             {
                 notify("Keyboard and mouse are on the Mac.", false);
+                if (Headphones != null) Headphones.ToMac(address);
                 return;
             }
 
@@ -368,7 +371,11 @@ namespace MagicBridge
 
             Run(address, "release", 20);
             List<ulong> failed = GrabAll(devices);
-            if (failed.Count == 0) return;
+            if (failed.Count == 0)
+            {
+                if (Headphones != null) Headphones.ToPc(address);
+                return;
+            }
 
             foreach (ulong device in failed) Radio.Release(device);
             if (!Run(address, "grab " + Address.Join(failed), 240).Contains("GRABBED"))
@@ -534,6 +541,7 @@ namespace MagicBridge
             if (devices.Count == 0) devices = Known;
             ReleaseAll(devices);
             Run(address, "released", 12);
+            if (Headphones != null) Headphones.ToMac(address);
 
             notify("Keyboard and mouse are going to the Mac.", false);
         }
@@ -552,6 +560,7 @@ namespace MagicBridge
             foreach (ulong device in failed) Radio.Release(device);
 
             Run(address, failed.Count == 0 ? "ok" : "fail " + Address.Join(failed), 12);
+            if (failed.Count == 0 && Headphones != null) Headphones.ToPc(address);
         }
     }
 }

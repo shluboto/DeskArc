@@ -5,7 +5,8 @@
 //     give = Bring Here, ping = Test Connection (answer in ping.txt),
 //     refuse = click Don't allow,
 //     closed = Settings is closed, off = no Bluetooth,
-//     stuck1 / stuck2 = that device doesn't answer, quit
+//     stuck1 / stuck2 = that device doesn't answer, quit,
+//     worn = the headphones are connected to the Mac (it also writes and removes this one)
 @testable import MagicBridgeCore
 import Foundation
 
@@ -20,6 +21,8 @@ func flag(_ name: String) -> Bool {
 func take(_ name: String) {
     try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
 }
+
+let airPods = "b4-40-00-00-00-03"
 
 final class FakeRadio: Radio {
     let lock = NSLock()
@@ -42,7 +45,11 @@ final class FakeRadio: Radio {
         }
     }
 
-    func connected(_ address: String) -> Bool { locked { here.contains(address) } }
+    func headphones() -> [(address: String, name: String)] { [(airPods, "Test AirPods")] }
+
+    func connected(_ address: String) -> Bool {
+        address == airPods ? flag("worn") : locked { here.contains(address) }
+    }
 
     func unpair(_ address: String) {
         locked { _ = here.remove(address) }
@@ -58,7 +65,11 @@ final class FakeRadio: Radio {
         return 0
     }
 
-    func connect(_ address: String) -> Int32 { 0 }
+    func connect(_ address: String) -> Int32 {
+        if address == airPods { answer("worn", "") }
+
+        return 0
+    }
 }
 
 let radio = FakeRadio()
@@ -73,6 +84,7 @@ bridge.ackWait = 5
 bridge.grabWait = 2.5
 bridge.giveWait = 5
 bridge.devices = radio.all.map { device in "\(device.0) \(device.1)" }
+bridge.headphones = ["\(airPods) Test AirPods"]
 let server = LinkServer(
     folder: folder,
     name: "Test Mac",

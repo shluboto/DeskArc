@@ -66,6 +66,9 @@ MagicBridge - Apple keyboard and mouse on Windows 11
    Then F16 moves keyboard and mouse to the other computer, on both sides. Another key or
    combination: Settings > "Switch key", on each computer.
    Click the mouse once right after pressing F16 (a resting Magic Mouse sleeps).
+   AirPods and other headphones move along if you tick them in the Mac's Settings. Pair
+   them with the PC once, in Windows' Bluetooth settings. They only move when they are
+   connected to the computer you leave.
    Both computers must be on, awake and in the same network, and the devices must not be
    plugged in by cable. Wait about 3 minutes after a switch before you restart the PC.
    One computer is off and has the devices? Choose "Bring here" in the other one's menu.

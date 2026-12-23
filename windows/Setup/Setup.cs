@@ -18,11 +18,11 @@ using MagicBridge;
 
 [assembly: AssemblyTitle("MagicBridge Setup")]
 [assembly: AssemblyProduct("MagicBridge")]
-[assembly: AssemblyVersion("2.9.11.0")]
+[assembly: AssemblyVersion("2.10.0.0")]
 
 static class Setup
 {
-    const string Version = "2.9.11";
+    const string Version = "2.10.0";
     const string App = "MagicBridge";
     const string Old = "KeyBridge"; // the name this app had before
     const string Run = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";

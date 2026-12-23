@@ -7,13 +7,20 @@ final class FakeRadio: Radio {
     var here = [("4C-57-00-00-00-01", "Magic Mouse"), ("d1-91-00-00-00-09", "Pebble")]
     var stuck = false
     var onPair: () -> Void = {}
+    // headphones: paired all the time, connected while in "worn"
+    var worn: Set<String> = []
+    var headphonesAnswer = true
 
     func paired() -> [(address: String, name: String)] {
         here.map { device in (device.0, device.1) }
     }
 
+    func headphones() -> [(address: String, name: String)] {
+        [("b4-40-00-00-00-03", "AirPods")]
+    }
+
     func connected(_ address: String) -> Bool {
-        here.contains { device in device.0 == address }
+        worn.contains(address) || here.contains { device in device.0 == address }
     }
 
     func unpair(_ address: String) { here.removeAll { device in device.0 == address } }
@@ -27,7 +34,12 @@ final class FakeRadio: Radio {
         return 0
     }
 
-    func connect(_ address: String) -> Int32 { 0 }
+    func connect(_ address: String) -> Int32 {
+        guard address.hasPrefix("b4") else { return 0 }
+        if headphonesAnswer { worn.insert(address) }
+
+        return headphonesAnswer ? 0 : 4
+    }
 }
 
 let files = FileManager.default

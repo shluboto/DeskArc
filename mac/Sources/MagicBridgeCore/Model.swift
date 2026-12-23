@@ -8,6 +8,7 @@ final class Model: ObservableObject {
         let name: String
         var chosen: Bool
         var here: Bool
+        var headphones = false
     }
 
     @Published var bluetooth = false
@@ -85,38 +86,60 @@ final class Model: ObservableObject {
         atLogin = system.startsAtLogin()
     }
 
-    // The chosen devices first, then the other ones paired with this Mac.
+    // Keyboards and mice, then headphones. A keyboard or mouse is here while it is paired
+    // with this Mac; headphones stay paired and are here while they are connected.
     private func deviceList() -> [Device] {
-        let paired = bluetooth ? bridge.radio.paired() : []
-        let lines = bridge.devices.map { line in
-            line.split(separator: " ", maxSplits: 1).map(String.init)
+        let radio = bridge.radio
+        let paired = bluetooth ? radio.paired() : []
+        let known = bluetooth ? radio.headphones() : []
+        let inputs = merge(bridge.devices, paired) { id in
+            paired.contains { device in device.address.lowercased() == id }
         }
 
-        var list = lines.map { fields in
+        let headphones = merge(bridge.headphones, known) { id in
+            self.bluetooth && radio.connected(id)
+        }
+
+        return inputs + headphones.map { device in
+            var device = device
+            device.headphones = true
+
+            return device
+        }
+    }
+
+    // The chosen ones first, then the other ones paired with this Mac.
+    private func merge(
+        _ chosen: [String],
+        _ paired: [(address: String, name: String)],
+        here: (String) -> Bool
+    ) -> [Device] {
+        var list = chosen.map { line in
+            let fields = line.split(separator: " ", maxSplits: 1).map(String.init)
             let id = fields[0].lowercased()
 
-            return Device(
-                id: id,
-                name: fields.count > 1 ? fields[1] : fields[0],
-                chosen: true,
-                here: paired.contains { device in device.address.lowercased() == id },
-            )
+            return Device(id: id, name: fields.last ?? id, chosen: true, here: here(id))
         }
 
         for device in paired {
             let id = device.address.lowercased()
             if list.contains(where: { chosen in chosen.id == id }) { continue }
 
-            list.append(Device(id: id, name: device.name, chosen: false, here: true))
+            list.append(Device(id: id, name: device.name, chosen: false, here: here(id)))
         }
 
         return list
     }
 
     func choose(_ device: Device, _ chosen: Bool) {
-        var lines = bridge.devices.filter { line in !line.lowercased().hasPrefix(device.id) }
+        let before = device.headphones ? bridge.headphones : bridge.devices
+        var lines = before.filter { line in !line.lowercased().hasPrefix(device.id) }
         if chosen { lines.append("\(device.id) \(device.name)") }
-        bridge.devices = lines
+        if device.headphones {
+            bridge.headphones = lines
+        } else {
+            bridge.devices = lines
+        }
 
         refresh()
     }

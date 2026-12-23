@@ -180,6 +180,26 @@ namespace MagicBridge
                 report.Append("  " + Address.Join(new List<ulong> { device })
                     + " on PC: " + switcher.Radio.Describe(device) + "\n");
             }
+
+            if (mac != "") AppendHeadphones(report, switcher, mac);
+        }
+
+        static void AppendHeadphones(StringBuilder report, Switcher switcher, string mac)
+        {
+            BluetoothAudio audio = new BluetoothAudio();
+            string chosen = switcher.Run(mac, "headphones", 12);
+            foreach (ulong address in Address.Find(chosen, true))
+            {
+                if (!audio.Paired(address))
+                {
+                    string known = BluetoothAudio.Known();
+                    report.Append("  headphones Windows knows: " + known + "\n");
+                }
+
+                report.Append("  headphones " + Address.Join(new List<ulong> { address })
+                    + " on PC: connected=" + audio.Connected(address)
+                    + " paired=" + audio.Paired(address) + "\n");
+            }
         }
     }
 }

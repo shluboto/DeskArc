@@ -45,7 +45,7 @@ struct ModelTests {
         openOnce()
 
         #expect(bridge.devices == ["4c-57-00-00-00-01 Magic Mouse"])
-        #expect(model.devices.map(\.chosen) == [true, false])
+        #expect(model.devices.map(\.chosen) == [true, false, false])
         #expect(model.pc == "Not set up yet")
         #expect(model.bluetooth)
     }
@@ -66,8 +66,24 @@ struct ModelTests {
 
         model.refresh()
 
-        #expect(model.devices.count == 1)
+        #expect(model.devices.map(\.name) == ["Magic Mouse", "AirPods"])
         #expect(!model.devices[0].here)
+    }
+
+    @Test func headphonesHaveAListOfTheirOwn() {
+        openOnce()
+
+        model.choose(model.devices[2], true)
+        #expect(bridge.headphones == ["b4-40-00-00-00-03 AirPods"])
+        #expect(bridge.devices == ["4c-57-00-00-00-01 Magic Mouse"])
+        #expect(!model.devices[2].here)
+
+        radio.worn = ["b4-40-00-00-00-03"]
+        model.refresh()
+        #expect(model.devices[2].here)
+
+        model.choose(model.devices[2], false)
+        #expect(bridge.headphones == [])
     }
 
     @Test func withoutBluetoothItSaysSo() {

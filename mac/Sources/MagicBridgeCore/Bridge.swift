@@ -1,7 +1,7 @@
 // MagicBridge for Mac - moves the chosen devices and answers the PC's commands.
 import Foundation
 
-let appVersion = "2.9.11"
+let appVersion = "2.10.0"
 
 final class Bridge {
     let folder: URL
@@ -11,6 +11,7 @@ final class Bridge {
     var ackWait = 130.0
     var grabWait = 75.0
     var giveWait = 20.0
+    var headphoneWait = 15.0
     var keyName = "F16" // the switch key, as messages name it
     private let lock = NSLock()
     private var owner = 0
@@ -73,7 +74,7 @@ final class Bridge {
         }
     }
 
-    private func say(_ text: String) {
+    func say(_ text: String) {
         log(text)
         tell(text)
     }
@@ -89,27 +90,30 @@ final class Bridge {
 
     // The chosen devices, as "address name" lines.
     var devices: [String] {
-        get {
-            let file = folder.appendingPathComponent("devices")
-            let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-
-            return text
-                .split(separator: "\n")
-                .map(String.init)
-                .filter { line in isAddress(address(line)) }
-        }
-
-        set {
-            let text = newValue.joined(separator: "\n") + "\n"
-            try? text.write(
-                to: folder.appendingPathComponent("devices"),
-                atomically: true,
-                encoding: .utf8,
-            )
-        }
+        get { list("devices") }
+        set { save(newValue, "devices") }
     }
 
-    private func address(_ line: String) -> String {
+    func list(_ name: String) -> [String] {
+        let file = folder.appendingPathComponent(name)
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+
+        return text
+            .split(separator: "\n")
+            .map(String.init)
+            .filter { line in isAddress(address(line)) }
+    }
+
+    func save(_ list: [String], _ name: String) {
+        let text = list.joined(separator: "\n") + "\n"
+        try? text.write(
+            to: folder.appendingPathComponent(name),
+            atomically: true,
+            encoding: .utf8,
+        )
+    }
+
+    func address(_ line: String) -> String {
         String(line.prefix { character in character != " " })
     }
 
@@ -165,6 +169,8 @@ final class Bridge {
 
         return (["FAILED"] + missing).joined(separator: " ")
     }
+
+    var isSwitching: Bool { locked { switching } }
 
     // Only one switch at a time: false when one is already running.
     private func beginSwitch() -> Bool {
@@ -313,6 +319,11 @@ final class Bridge {
         case "devices": // during a switch: only what this Mac had
             let offered = locked { take?.held } ?? devices
             _ = send(offered.joined(separator: "\n"))
+        case "headphones": // "headphones here": only the ones connected to this Mac
+            let chosen = words.contains("here") ? headphonesHere : headphones
+            _ = send(chosen.joined(separator: "\n"))
+        case "connect":
+            _ = send(connectHeadphones(Array(named)))
         case "grab":
             _ = send(grab(list))
         case "release":
@@ -422,6 +433,10 @@ final class Bridge {
             + "cables: \(cabled().joined(separator: ", "))\ndevices:\n"
         for device in devices {
             text += "  \(device): connected=\(radio.connected(address(device)))\n"
+        }
+
+        for line in headphones {
+            text += "  headphones \(line): connected=\(radio.connected(address(line)))\n"
         }
 
         return text + "--- Mac log\n\(logTail())\n\n"
