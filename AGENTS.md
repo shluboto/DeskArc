@@ -12,7 +12,9 @@ Private notes go in `CLAUDE.local.md`, which git ignores.
   `mac/Sources/MagicBridgeCore/KeyBridge.swift`, `windows/Setup/Setup.cs`, `windows/Setup/ScrollDriver.cs`,
   `Config.TakeOver` in `windows/App/App.cs`.
 - The version is in `windows/App/App.cs`, `windows/App/Switcher.cs`, `windows/Setup/Setup.cs` (twice),
-  `mac/Sources/MagicBridgeCore/Bridge.swift` and `mac/App/Info.plist`; `windows/Tests/VersionTests.cs` checks that they agree.
+  `mac/Sources/MagicBridgeCore/Bridge.swift` and `mac/App/Info.plist`; `windows/Tests/VersionTests.cs` checks that they agree
+  and that `CHANGELOG.md` has a section for it. That section goes on the release page: write it for users, not for developers,
+  and each point on one line, because GitHub keeps line breaks there.
   A pushed tag `v<version>` publishes a release, and every installed app offers it: only tag when the owner says so.
 - Logic goes where the tests reach it, and calls to Windows or macOS go in the files around it. The measured files are the ones
   `windows/Tests/Tests.csproj` compiles and the Mac coverage step in `.github/workflows/build.yml` lists; each side fails below

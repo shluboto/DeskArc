@@ -108,13 +108,20 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: installers
           path: dist
+      # The text of the page: which file is for whom, then this version's part of the
+      # changelog, then GitHub's link to the changes.
       - run: |
-          test "v$(head -1 dist/version.txt)" = "$GITHUB_REF_NAME"
+          version=$(head -1 dist/version.txt)
+          test "v$version" = "$GITHUB_REF_NAME"
+          cp .github/release-notes.md notes.md
+          awk -v title="## $version" \
+            '/^## / { on = ($0 == title); next } on' CHANGELOG.md >> notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "MagicBridge ${GITHUB_REF_NAME#v}" --generate-notes
+            --title "MagicBridge $version" --notes-file notes.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

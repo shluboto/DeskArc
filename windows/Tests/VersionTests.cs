@@ -23,6 +23,7 @@ public class VersionTests
     [InlineData("mac/Sources/MagicBridgeCore/Bridge.swift", "appVersion = \"{0}\"")]
     [InlineData("mac/App/Info.plist", "ShortVersionString</key><string>{0}<")]
     [InlineData("mac/App/Info.plist", "BundleVersion</key><string>{0}<")]
+    [InlineData("CHANGELOG.md", "\n## {0}\n")]
     public void TheFileNamesTheSameVersion(string file, string pattern)
     {
         string text = File.ReadAllText(Path.Combine(Repository(), file));
